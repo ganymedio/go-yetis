@@ -227,7 +227,7 @@ On a phone, allow location. Walk to a Yeti until the sheet says "in range".
 4. Tap **Catch**. The first proof can take a little while. The button then says it is minting.
 5. A successful catch shows a link to the testnet transaction. Tap **Yetis** to see it in the collection.
 
-A photo is optional. The page removes the camera's location data before storing the picture. The catch still works with no photo.
+A photo is optional. Tap **Look at this Yeti**, point the phone at its spot, and the cartoon stands there. Turn away and it leaves the picture. The saved photo is that view, with the camera's location data removed. The catch still works with no photo.
 
 If Catch says the proving files are not in this build, step 5 did not finish. Run `pnpm setup:zk` again, then restart `pnpm dev`.
 
@@ -237,7 +237,7 @@ If Catch says to set `NEXT_PUBLIC_PACKAGE_ID` and `NEXT_PUBLIC_REGISTRY_ID`, ste
 
 Open the site on a phone and allow location. Yetis are at public places near you. Walk to one. Within 30 meters, tap catch.
 
-The phone checks that you are close enough and sends that result to Sui. Your coordinates stay on the phone. A photo is optional. If you take one, the page removes the camera's location data before storing it.
+The phone checks that you are close enough and sends that result to Sui. Your coordinates stay on the phone. A photo is optional. Point the camera at the Yeti's spot and it appears there. The page removes the camera's location data before storing the picture.
 
 The Yeti is created on Sui testnet. Tap **Wallet**, then either connect a wallet or tap **Use a demo wallet**.
 

@@ -3,6 +3,7 @@
 import { useConnectWallet, useDisconnectWallet, useWallets } from "@mysten/dapp-kit";
 import { useEffect, useMemo, useState } from "react";
 import { CollectionDrawer } from "./CollectionDrawer";
+import { ArCamera } from "./ArCamera";
 import { MapCanvas } from "./MapCanvas";
 import { SpawnSheet } from "./SpawnSheet";
 import { usePlayerLocation } from "../hooks/usePlayerLocation";
@@ -32,7 +33,8 @@ export function Game() {
 
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [caughtIds, setCaughtIds] = useState<number[]>([]);
-  const [photo, setPhoto] = useState<File | null>(null);
+  const [photo, setPhoto] = useState<Blob | null>(null);
+  const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
   const [catchState, setCatchState] = useState<CatchState>("idle");
   const [catchError, setCatchError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -100,7 +102,35 @@ export function Game() {
     setNote(null);
     setTxDigest(null);
     setPhoto(null);
+    setCameraStream(null);
     location.setFollowing(false);
+  }
+
+  async function lookAtYeti() {
+    setCatchError(null);
+    const motion = DeviceOrientationEvent as unknown as {
+      requestPermission?: () => Promise<string>;
+    };
+    if (motion.requestPermission) {
+      const result = await motion.requestPermission();
+      if (result !== "granted") {
+        setCatchError("The compass is needed to keep the Yeti on its real spot.");
+        return;
+      }
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCatchError("This browser has no camera.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: { ideal: "environment" } },
+      });
+      setCameraStream(stream);
+    } catch {
+      setCatchError("The camera permission is needed to see the Yeti at its spot.");
+    }
   }
 
   async function useDemoWallet() {
@@ -243,18 +273,31 @@ export function Game() {
         catchError={catchError}
         catchState={catchState}
         txDigest={txDigest}
-        photoName={photo?.name ?? null}
+        photoName={photo ? "ready" : null}
+        onLook={() => void lookAtYeti()}
         note={note}
         onSelect={selectSpawn}
         onClose={() => setSelectedId(null)}
         onCatch={() => void catchYeti()}
-        onPhoto={setPhoto}
         onWalk={location.walkBy}
         onPlace={(id) => {
           const place = DEMO_LOCATIONS.find((item) => item.id === id);
           if (place) location.placeAt(place);
         }}
       />
+
+      {cameraStream && selected ? (
+        <ArCamera
+          stream={cameraStream}
+          player={location.coords}
+          spawn={selected}
+          onCapture={(blob) => {
+            setPhoto(blob);
+            setCameraStream(null);
+          }}
+          onClose={() => setCameraStream(null)}
+        />
+      ) : null}
 
       <CollectionDrawer
         open={collectionOpen}

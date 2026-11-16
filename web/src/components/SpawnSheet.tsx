@@ -20,7 +20,7 @@ interface SpawnSheetProps {
   onSelect: (spawn: YetiSpawn) => void;
   onClose: () => void;
   onCatch: () => void;
-  onPhoto: (file: File | null) => void;
+  onLook: () => void;
   onWalk: (dLat: number, dLon: number) => void;
   onPlace: (id: string) => void;
 }
@@ -66,16 +66,10 @@ export function SpawnSheet(props: SpawnSheetProps) {
           {props.proofStatus === "ready" && inRange ? (
             <p className="status ready">Proof ready. Catch when you want.</p>
           ) : null}
-          <label className="photo">
-            Optional photo, stored on Walrus without location data
-            <input
-              type="file"
-              accept="image/*"
-              capture="environment"
-              onChange={(event) => props.onPhoto(event.target.files?.[0] ?? null)}
-            />
-            {props.photoName ? <span>{props.photoName}</span> : null}
-          </label>
+          <button type="button" className="text-button look" onClick={props.onLook}>
+            Look at this Yeti
+          </button>
+          {props.photoName ? <p className="status">Photo ready. The Yeti is in the picture.</p> : null}
           {props.simulator ? (
             <div className="pad" aria-label="Walk simulator">
               <button type="button" onClick={() => props.onWalk(STEP, 0)} aria-label="Walk north">
