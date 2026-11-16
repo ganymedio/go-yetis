@@ -1,0 +1,11 @@
+node_modules/
+web/.next/
+web/out/
+web/tsconfig.tsbuildinfo
+*.ptau
+tools/
+.env
+.env.local
+web/.env.local
+.DS_Store
+*.log

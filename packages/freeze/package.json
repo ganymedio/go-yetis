@@ -1,0 +1,21 @@
+{
+  "name": "freeze",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "freeze": "./src/cli.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "freeze": "tsx src/cli.ts"
+  },
+  "dependencies": {
+    "tsx": "^4.20.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.17.0",
+    "typescript": "^5.9.2",
+    "vitest": "^3.2.0"
+  }
+}
