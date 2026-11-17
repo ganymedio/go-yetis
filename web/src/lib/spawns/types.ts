@@ -1,9 +1,15 @@
-export type YetiRarity = "Common" | "Rare" | "Legendary";
+export type YetiRarity = "OG" | "Sage" | "Legend" | "Mystic";
 
 export interface YetiSpawn {
   id: number;
+  mysticNumber: number;
+  mysticObjectId: string;
   name: string;
+  character: string;
   rarity: YetiRarity;
+  imageUrl: string;
+  /** True once mainnet has returned this Yeti's artwork and tier. */
+  detailsLoaded: boolean;
   lat: number;
   lon: number;
   placeLabel: string;

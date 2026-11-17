@@ -1,9 +1,10 @@
 import type { YetiRarity } from "../spawns/types";
 
 const FUR: Record<YetiRarity, string> = {
-  Common: "#f4fbff",
-  Rare: "#d7e6ff",
-  Legendary: "#ffe3a3",
+  OG: "#f4fbff",
+  Sage: "#d7e6ff",
+  Legend: "#e4d4ff",
+  Mystic: "#ffe3a3",
 };
 
 export function drawYeti(
@@ -69,5 +70,23 @@ export function drawYeti(
   ctx.beginPath();
   ctx.arc(0, -height * 0.7, width * 0.06, 0.15 * Math.PI, 0.85 * Math.PI);
   ctx.stroke();
+  ctx.restore();
+}
+
+export function drawYetiImage(
+  ctx: CanvasRenderingContext2D,
+  image: CanvasImageSource,
+  x: number,
+  footY: number,
+  height: number,
+) {
+  const width = height * 0.72;
+  ctx.save();
+  ctx.translate(x, footY);
+  ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
+  ctx.beginPath();
+  ctx.ellipse(0, 0, width * 0.34, height * 0.035, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.drawImage(image, -width / 2, -height, width, height);
   ctx.restore();
 }

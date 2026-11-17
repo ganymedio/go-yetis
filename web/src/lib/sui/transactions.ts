@@ -14,14 +14,17 @@ export function buildCatchTransaction(
   const tx = new Transaction();
   tx.setGasBudget(1_000_000_000);
   tx.moveCall({
-    target: `${suiConfig.packageId}::go_yetis::catch_yeti`,
+    target: `${suiConfig.packageId}::go_yetis::mint_photo`,
     arguments: [
       tx.object(suiConfig.registryId),
       tx.pure.vector("u8", Array.from(proof.proofPointsBytes)),
       tx.pure.vector("u8", Array.from(proof.publicInputsBytes)),
       tx.pure.string(spawn.name),
       tx.pure.string(spawn.rarity),
+      tx.pure.string(spawn.character),
       tx.pure.string(walrusBlobId),
+      tx.pure.u64(spawn.mysticNumber),
+      tx.pure.address(spawn.mysticObjectId),
     ],
   });
   return tx;

@@ -10,9 +10,8 @@ import { usePlayerLocation } from "../hooks/usePlayerLocation";
 import { usePreparedProof } from "../hooks/usePreparedProof";
 import { useSpawns } from "../hooks/useSpawns";
 import { useWakeLock } from "../hooks/useWakeLock";
-import { DEMO_LOCATIONS } from "../lib/geo/demoLocations";
 import { getDistanceMeters } from "../lib/geo/distance";
-import { loadOwnedYetis, type OwnedYeti } from "../lib/sui/collection";
+import { loadOwnedPhotos, type OwnedPhoto } from "../lib/sui/collection";
 import { contractConfigured, shortAddress } from "../lib/sui/config";
 import { useGameSession } from "../lib/sui/session";
 import { buildCatchTransaction } from "../lib/sui/transactions";
@@ -25,7 +24,8 @@ type CatchState = "idle" | "photo" | "minting" | "caught";
 
 export function Game() {
   const location = usePlayerLocation();
-  const { spawns, loading } = useSpawns(location.coords);
+  const player = location.coords;
+  const { spawns, loading, error: spawnError } = useSpawns(player);
   const session = useGameSession();
   const wallets = useWallets();
   const { mutate: connect } = useConnectWallet();
@@ -34,6 +34,7 @@ export function Game() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [caughtIds, setCaughtIds] = useState<number[]>([]);
   const [photo, setPhoto] = useState<Blob | null>(null);
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
   const [catchState, setCatchState] = useState<CatchState>("idle");
   const [catchError, setCatchError] = useState<string | null>(null);
@@ -41,28 +42,25 @@ export function Game() {
   const [txDigest, setTxDigest] = useState<string | null>(null);
   const [walletOpen, setWalletOpen] = useState(false);
   const [collectionOpen, setCollectionOpen] = useState(false);
-  const [owned, setOwned] = useState<OwnedYeti[]>([]);
+  const [owned, setOwned] = useState<OwnedPhoto[]>([]);
   const [ownedLoading, setOwnedLoading] = useState(false);
   const [guestBusy, setGuestBusy] = useState(false);
 
   useWakeLock(true);
 
   useEffect(() => {
-    preloadProver();
-  }, []);
+    if (!photo) {
+      setPhotoUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(photo);
+    setPhotoUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [photo]);
 
   useEffect(() => {
-    if (location.mode !== "sim") return;
-    const onKey = (event: KeyboardEvent) => {
-      const step = 0.00011;
-      if (event.key === "ArrowUp") location.walkBy(step, 0);
-      if (event.key === "ArrowDown") location.walkBy(-step, 0);
-      if (event.key === "ArrowLeft") location.walkBy(0, -step);
-      if (event.key === "ArrowRight") location.walkBy(0, step);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [location]);
+    preloadProver();
+  }, []);
 
   const nearby = useMemo(
     () =>
@@ -70,20 +68,20 @@ export function Game() {
         .filter((spawn) => !caughtIds.includes(spawn.id))
         .map((spawn) => ({
           ...spawn,
-          distance: getDistanceMeters(location.coords, spawn),
+          distance: player ? getDistanceMeters(player, spawn) : Number.POSITIVE_INFINITY,
         }))
         .sort((a, b) => a.distance - b.distance),
-    [caughtIds, location.coords, spawns],
+    [caughtIds, player, spawns],
   );
   const selected = nearby.find((spawn) => spawn.id === selectedId) ?? null;
-  const inRange = selected !== null && selected.distance <= CATCH_RADIUS_METERS;
-  const proof = usePreparedProof(location.coords, selected, inRange);
+  const inRange = selected !== null && player !== null && selected.distance <= CATCH_RADIUS_METERS;
+  const proof = usePreparedProof(player, selected, inRange);
 
   useEffect(() => {
     if (!collectionOpen || !session.address) return;
     let cancelled = false;
     setOwnedLoading(true);
-    loadOwnedYetis(session.address)
+    loadOwnedPhotos(session.address)
       .then((yetis) => {
         if (!cancelled) setOwned(yetis);
       })
@@ -150,22 +148,23 @@ export function Game() {
     if (!selected) return;
     if (!session.address) {
       setWalletOpen(true);
-      setCatchError("Choose a demo wallet or connect one, then tap catch again.");
+      setCatchError("Choose a demo wallet or connect one, then mint the photo again.");
+      return;
+    }
+    if (!photo) {
+      setCatchError("Take the photo before minting it.");
+      return;
+    }
+    if (!selected.detailsLoaded || !selected.mysticObjectId) {
+      setCatchError("This Yeti's mainnet record has not loaded yet.");
       return;
     }
     setCatchError(null);
     setNote(null);
     try {
       const payload = await proof.ensureProof();
-      let blobId = "";
-      if (photo) {
-        setCatchState("photo");
-        try {
-          blobId = await uploadCleanSnapshot(photo);
-        } catch {
-          setNote("The photo did not upload. The catch still goes through.");
-        }
-      }
+      setCatchState("photo");
+      const blobId = await uploadCleanSnapshot(photo);
       setCatchState("minting");
       const tx = buildCatchTransaction(payload, selected, blobId);
       const digest = await session.submit(tx);
@@ -174,8 +173,52 @@ export function Game() {
       setCaughtIds((current) => [...current, selected.id]);
     } catch (error) {
       setCatchState("idle");
-      setCatchError(error instanceof Error ? error.message : "Catch failed");
+      setCatchError(error instanceof Error ? error.message : "The photo was not minted");
     }
+  }
+
+  async function sharePhoto() {
+    if (!photo || !selected) return;
+    const file = new File([photo], `mystic-yeti-${selected.mysticNumber}.jpg`, { type: "image/jpeg" });
+    const text = `I found ${selected.name} in the real world. #MysticYetis`;
+    try {
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ title: selected.name, text, files: [file] });
+        return;
+      }
+      if (navigator.share) {
+        await navigator.share({ title: selected.name, text });
+        return;
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      setCatchError(error instanceof Error ? error.message : "Could not open the share sheet");
+      return;
+    }
+    const url = URL.createObjectURL(photo);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = file.name;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  if (!player) {
+    return (
+      <main className="game gate">
+        <p className="mark">Go Yetis</p>
+        <h1>Location is required</h1>
+        <p>Yetis are at real places near you. The game starts after the browser shares your location.</p>
+        <p>
+          The map loads tiles for the area around you, and the place search sends a rough box to
+          OpenStreetMap. Those services see that area and your IP address. They do not receive a precise GPS point.
+        </p>
+        {location.gpsError ? <p className="error">{location.gpsError}</p> : null}
+        <button type="button" className="catch" onClick={() => location.requestGps()}>
+          Use my location
+        </button>
+      </main>
+    );
   }
 
   return (
@@ -184,23 +227,17 @@ export function Game() {
         <div>
           <p className="mark">Go Yetis</p>
           <p className="sub">
-            {location.mode === "gps"
-              ? location.accuracy
-                ? `GPS ±${Math.round(location.accuracy)} m`
-                : "Finding you"
-              : "Walk simulator"}
+            {player && location.accuracy
+              ? `GPS ±${Math.round(location.accuracy)} m`
+              : "Finding you"}
           </p>
         </div>
         <div className="top-actions">
-          <button
-            type="button"
-            className={location.mode === "sim" ? "chip is-on" : "chip"}
-            onClick={() => location.setMode(location.mode === "gps" ? "sim" : "gps")}
-          >
-            {location.mode === "gps" ? "Use simulator" : "Use my location"}
+          <button type="button" className="chip" onClick={() => location.stopLocation()}>
+            Stop location
           </button>
           <button type="button" className="chip" onClick={() => setCollectionOpen(true)}>
-            Yetis
+            Photos
           </button>
           <button type="button" className="chip" onClick={() => setWalletOpen((open) => !open)}>
             {session.address ? shortAddress(session.address) : "Wallet"}
@@ -208,12 +245,11 @@ export function Game() {
         </div>
       </header>
 
-      {location.gpsError && location.mode === "gps" ? (
-        <p className="banner">{location.gpsError}. You can switch to the walk simulator.</p>
-      ) : null}
+      {location.gpsError ? <p className="banner">{location.gpsError}</p> : null}
+      {spawnError ? <p className="banner">{spawnError}</p> : null}
       {!contractConfigured() ? (
         <p className="banner">
-          Map and proofs work now. Publishing the Sui contract turns catches into Yeti NFTs.
+          Map and proofs work now. Publishing the Sui contract mints the photo on testnet.
         </p>
       ) : null}
 
@@ -241,18 +277,16 @@ export function Game() {
           ) : null}
           {session.status ? <p>{session.status}</p> : null}
           {wallets.length === 0 ? (
-            <p>No wallet extension on this phone. The demo wallet can sign catches.</p>
+            <p>No wallet extension on this phone. The demo wallet can mint the photo.</p>
           ) : null}
         </div>
       ) : null}
 
       <MapCanvas
-        player={location.coords}
+        player={player}
         spawns={nearby}
         selectedId={selectedId}
-        simulator={location.mode === "sim"}
         following={location.following}
-        onWalkTo={location.jumpTo}
         onSelect={selectSpawn}
         onUserDrag={() => location.setFollowing(false)}
       />
@@ -267,29 +301,25 @@ export function Game() {
         spawns={nearby}
         selected={selected}
         loading={loading}
-        simulator={location.mode === "sim"}
         proofStatus={proof.status}
         proofError={proof.error}
         catchError={catchError}
         catchState={catchState}
         txDigest={txDigest}
         photoName={photo ? "ready" : null}
+        photoUrl={photoUrl}
         onLook={() => void lookAtYeti()}
+        onShare={() => void sharePhoto()}
         note={note}
         onSelect={selectSpawn}
         onClose={() => setSelectedId(null)}
         onCatch={() => void catchYeti()}
-        onWalk={location.walkBy}
-        onPlace={(id) => {
-          const place = DEMO_LOCATIONS.find((item) => item.id === id);
-          if (place) location.placeAt(place);
-        }}
       />
 
-      {cameraStream && selected ? (
+      {cameraStream && selected && player ? (
         <ArCamera
           stream={cameraStream}
-          player={location.coords}
+          player={player}
           spawn={selected}
           onCapture={(blob) => {
             setPhoto(blob);
@@ -301,7 +331,7 @@ export function Game() {
 
       <CollectionDrawer
         open={collectionOpen}
-        yetis={owned}
+        photos={owned}
         loading={ownedLoading}
         onClose={() => setCollectionOpen(false)}
       />

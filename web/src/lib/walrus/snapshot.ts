@@ -1,4 +1,5 @@
 import { uploadToWalrus } from "./client";
+import { jpegContainsExif } from "./jpeg";
 
 /** Redraw the photo so camera EXIF, including GPS, is not uploaded. */
 export async function stripExif(file: Blob): Promise<Blob> {
@@ -21,5 +22,10 @@ export async function stripExif(file: Blob): Promise<Blob> {
 }
 
 export async function uploadCleanSnapshot(file: Blob): Promise<string> {
-  return uploadToWalrus(await stripExif(file));
+  const clean = await stripExif(file);
+  const bytes = new Uint8Array(await clean.arrayBuffer());
+  if (jpegContainsExif(bytes)) {
+    throw new Error("The photo still has camera metadata, so it was not uploaded.");
+  }
+  return uploadToWalrus(new Blob([bytes], { type: "image/jpeg" }));
 }

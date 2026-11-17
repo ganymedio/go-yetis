@@ -1,5 +1,5 @@
 import type { Coordinates } from "../geo/distance";
-import { yetiFor } from "./catalog";
+import { mysticNumberFor, mysticObjectId } from "../mystic/collection";
 import type { PublicSpot, YetiSpawn } from "./types";
 
 const OVERPASS_ENDPOINTS = [
@@ -69,16 +69,9 @@ export function selectPublicSpawns(
 
   return Array.from(chosen).map((spotIndex, index) => {
     const spot = spots[spotIndex];
-    const yeti = yetiFor(spotIndex + index, hour);
-    return {
-      id: spawnId(spot.lat, spot.lon, hour, index),
-      name: yeti.name,
-      rarity: yeti.rarity,
-      lat: Number(spot.lat.toFixed(6)),
-      lon: Number(spot.lon.toFixed(6)),
-      placeLabel: spot.label,
-      isPublicVerified: true,
-    };
+    const lat = Number(spot.lat.toFixed(6));
+    const lon = Number(spot.lon.toFixed(6));
+    return placeMystic(lat, lon, hour, index, spot.label, true);
   });
 }
 
@@ -89,19 +82,35 @@ export function fallbackSpawns(player: Coordinates, hour: number): YetiSpawn[] {
     const seed = seededRandom(subLat * 1000 + subLon * 1000 + hour + index);
     const offsetLat = (seed - 0.5) * 0.002;
     const offsetLon = (seededRandom(seed * 77) - 0.5) * 0.002;
-    const yeti = yetiFor(index, hour);
     const lat = Number((subLat + offsetLat).toFixed(6));
     const lon = Number((subLon + offsetLon).toFixed(6));
-    return {
-      id: spawnId(lat, lon, hour, index),
-      name: yeti.name,
-      rarity: yeti.rarity,
-      lat,
-      lon,
-      placeLabel: "Unverified area",
-      isPublicVerified: false,
-    };
+    return placeMystic(lat, lon, hour, index, "Unverified area", false);
   });
+}
+
+function placeMystic(
+  lat: number,
+  lon: number,
+  hour: number,
+  index: number,
+  placeLabel: string,
+  isPublicVerified: boolean,
+): YetiSpawn {
+  const mysticNumber = mysticNumberFor(lat, lon, hour, index);
+  return {
+    id: spawnId(lat, lon, hour, index),
+    mysticNumber,
+    mysticObjectId: mysticObjectId(mysticNumber),
+    name: `Mystic Yeti #${mysticNumber}`,
+    character: "",
+    rarity: "OG",
+    imageUrl: "",
+    detailsLoaded: false,
+    lat,
+    lon,
+    placeLabel,
+    isPublicVerified,
+  };
 }
 
 export async function fetchPublicOsmSpots(

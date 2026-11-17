@@ -1,24 +1,25 @@
 import { contractConfigured, suiConfig } from "./config";
 import { getSuiClient } from "./client";
 
-export interface OwnedYeti {
+export interface OwnedPhoto {
   objectId: string;
   name: string;
   rarity: string;
+  character: string;
   walrusBlobId: string;
-  spawnId: string;
-  level: number;
+  mysticNumber: string;
+  mysticObjectId: string;
 }
 
 function readString(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
-export async function loadOwnedYetis(address: string): Promise<OwnedYeti[]> {
+export async function loadOwnedPhotos(address: string): Promise<OwnedPhoto[]> {
   if (!contractConfigured()) return [];
   const page = await getSuiClient().getOwnedObjects({
     owner: address,
-    filter: { StructType: `${suiConfig.packageId}::go_yetis::CapturedYeti` },
+    filter: { StructType: `${suiConfig.packageId}::go_yetis::YetiPhoto` },
     options: { showContent: true },
   });
 
@@ -31,9 +32,10 @@ export async function loadOwnedYetis(address: string): Promise<OwnedYeti[]> {
         objectId: item.data?.objectId ?? "",
         name: readString(fields.name),
         rarity: readString(fields.rarity),
+        character: readString(fields.character),
         walrusBlobId: readString(fields.walrus_blob_id),
-        spawnId: readString(fields.spawn_id),
-        level: Number(fields.level ?? 1),
+        mysticNumber: readString(fields.mystic_number),
+        mysticObjectId: readString(fields.mystic_object),
       },
     ];
   });

@@ -11,22 +11,20 @@ const STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
 
 interface MapCanvasProps {
   player: Coordinates;
+  showPlayer?: boolean;
   spawns: YetiSpawn[];
   selectedId: number | null;
-  simulator: boolean;
   following: boolean;
-  onWalkTo: (coords: Coordinates) => void;
   onSelect: (spawn: YetiSpawn) => void;
   onUserDrag: () => void;
 }
 
 export function MapCanvas({
   player,
+  showPlayer = true,
   spawns,
   selectedId,
-  simulator,
   following,
-  onWalkTo,
   onSelect,
   onUserDrag,
 }: MapCanvasProps) {
@@ -34,8 +32,8 @@ export function MapCanvas({
   const mapRef = useRef<MapLibreMap | null>(null);
   const playerMarker = useRef<Marker | null>(null);
   const spawnMarkers = useRef<Marker[]>([]);
-  const callbacks = useRef({ onWalkTo, onSelect, onUserDrag, simulator });
-  callbacks.current = { onWalkTo, onSelect, onUserDrag, simulator };
+  const callbacks = useRef({ onSelect, onUserDrag });
+  callbacks.current = { onSelect, onUserDrag };
 
   useEffect(() => {
     const container = containerRef.current;
@@ -50,12 +48,6 @@ export function MapCanvas({
         center: [player.lon, player.lat],
         zoom: 16.4,
         pitch: 40,
-      });
-      map.on("click", (event) => {
-        if (!callbacks.current.simulator) return;
-        const target = event.originalEvent.target as HTMLElement | null;
-        if (target?.closest(".yeti-marker")) return;
-        callbacks.current.onWalkTo({ lat: event.lngLat.lat, lon: event.lngLat.lng });
       });
       map.on("dragstart", () => callbacks.current.onUserDrag());
       map.on("load", () => {
@@ -101,9 +93,14 @@ export function MapCanvas({
       properties: {},
       geometry: { type: "Polygon", coordinates: [circleRing(player, CATCH_RADIUS_METERS)] },
     });
-    if (following) map.easeTo({ center: [player.lon, player.lat], duration: 450 });
+    if (showPlayer && following) map.easeTo({ center: [player.lon, player.lat], duration: 450 });
 
     void import("maplibre-gl").then((maplibregl) => {
+      if (!showPlayer) {
+        playerMarker.current?.remove();
+        playerMarker.current = null;
+        return;
+      }
       if (!playerMarker.current) {
         const element = document.createElement("div");
         element.className = "player-marker";
@@ -115,7 +112,7 @@ export function MapCanvas({
         playerMarker.current.setLngLat([player.lon, player.lat]);
       }
     });
-  }, [player, following]);
+  }, [player, following, showPlayer]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -130,7 +127,7 @@ export function MapCanvas({
         element.className = `yeti-marker rarity-${spawn.rarity.toLowerCase()}${
           spawn.id === selectedId ? " is-selected" : ""
         }`;
-        element.textContent = spawn.rarity === "Legendary" ? "★" : "Y";
+        element.textContent = spawn.rarity === "Mystic" ? "★" : "Y";
         element.setAttribute("aria-label", spawn.name);
         element.onclick = (event) => {
           event.stopPropagation();

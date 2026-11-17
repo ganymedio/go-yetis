@@ -1,12 +1,14 @@
-/// Go Yetis catch contract.
+/// Go Yetis photo contract.
+///
+/// The player meets one of the 5,555 mainnet Mystic Yetis, photographs it in
+/// the camera, and mints that picture. The original Mystic Yeti stays with its
+/// owner. This object stores the Walrus blob id of the photo and which Mystic
+/// Yeti was in it.
 ///
 /// The browser proves proximity with a BN254 Groth16 proof. Sui verifies it
-/// through `sui::groth16`, which deserializes Arkworks compressed points and
-/// 32-byte little-endian public inputs (at most 8 of them). This circuit uses 6:
-/// nullifier, spawn latitude, spawn longitude, spawn id, cosine band, max distance.
-/// GPS never appears in the transaction. The contract pins the public parameters
-/// the circuit is willing to accept, so a proof cannot widen the catch radius or
-/// shrink the longitude scale.
+/// through `sui::groth16`. The only public input is the nullifier. The player's
+/// coordinates and the spawn's coordinates stay in the private inputs. The
+/// 30 meter limit and the longitude scale are hardcoded in the circuit.
 module go_yetis::go_yetis;
 
 use std::string::{Self, String};
@@ -17,23 +19,19 @@ use sui::table::{Self, Table};
 use sui::transfer;
 use sui::tx_context::TxContext;
 
-const PUBLIC_INPUT_BYTES: u64 = 192;
-const MAX_DIST_SQ: u64 = 72900;
-const MAX_SCALED_LAT: u64 = 180_000_000;
-const MAX_SCALED_LON: u64 = 360_000_000;
+const PUBLIC_INPUT_BYTES: u64 = 32;
 const MAX_NAME_BYTES: u64 = 48;
+const MAX_CHARACTER_BYTES: u64 = 64;
 const MAX_BLOB_BYTES: u64 = 128;
+const MYSTIC_SUPPLY: u64 = 5555;
 
 public const EInvalidZKProof: u64 = 0;
 public const EProofAlreadyUsed: u64 = 1;
 public const EInvalidPublicInputsLength: u64 = 2;
-public const EInvalidMaxDistance: u64 = 3;
-public const EInvalidCosine: u64 = 4;
-public const EInvalidSpawnCoordinate: u64 = 5;
 public const EInvalidRarity: u64 = 6;
 public const EInvalidName: u64 = 7;
 public const EInvalidWalrusBlob: u64 = 8;
-public const EPublicInputTooWide: u64 = 9;
+public const EInvalidMysticNumber: u64 = 10;
 
 public struct AdminCap has key {
     id: UID,
@@ -46,22 +44,29 @@ public struct GameRegistry has key {
     catch_count: u64,
 }
 
-public struct CapturedYeti has key, store {
+/// The minted picture. `name`, `rarity`, and `character` describe the Mystic Yeti
+/// in the photo. `walrus_blob_id` is the photo itself.
+public struct YetiPhoto has key, store {
     id: UID,
     name: String,
     rarity: String,
+    character: String,
     walrus_blob_id: String,
-    spawn_id: u64,
-    level: u64,
+    /// Number of the mainnet Mystic Yeti in the photo, from 1 to 5555.
+    mystic_number: u64,
+    /// Object id of that mainnet Mystic Yeti. The original NFT is not transferred.
+    mystic_object: address,
 }
 
-public struct YetiCaughtEvent has copy, drop {
+public struct PhotoMintedEvent has copy, drop {
     player: address,
-    yeti_id: ID,
+    photo_id: ID,
     name: String,
     rarity: String,
+    character: String,
     walrus_blob_id: String,
-    spawn_id: u64,
+    mystic_number: u64,
+    mystic_object: address,
 }
 
 fun init(ctx: &mut TxContext) {
@@ -88,18 +93,22 @@ public fun catch_count(registry: &GameRegistry): u64 {
     registry.catch_count
 }
 
-public entry fun catch_yeti(
+public entry fun mint_photo(
     registry: &mut GameRegistry,
     proof_points_bytes: vector<u8>,
     public_inputs_bytes: vector<u8>,
     yeti_name: String,
     yeti_rarity: String,
+    character: String,
     walrus_blob_id: String,
+    mystic_number: u64,
+    mystic_object: address,
     ctx: &mut TxContext,
 ) {
-    validate_metadata(&yeti_name, &yeti_rarity, &walrus_blob_id);
-    let (nullifier, _spawn_lat, _spawn_lon, spawn_id, _cos, _max_dist) =
-        parse_public_inputs(&public_inputs_bytes);
+    validate_metadata(&yeti_name, &yeti_rarity, &character, &walrus_blob_id);
+    assert!(mystic_number >= 1 && mystic_number <= MYSTIC_SUPPLY, EInvalidMysticNumber);
+    assert!(mystic_object != @0x0, EInvalidMysticNumber);
+    let nullifier = parse_public_inputs(&public_inputs_bytes);
 
     assert!(!table::contains(&registry.used_nullifiers, nullifier), EProofAlreadyUsed);
 
@@ -116,82 +125,51 @@ public entry fun catch_yeti(
     table::add(&mut registry.used_nullifiers, nullifier, true);
     registry.catch_count = registry.catch_count + 1;
 
-    let yeti = CapturedYeti {
+    let photo = YetiPhoto {
         id: object::new(ctx),
         name: yeti_name,
         rarity: yeti_rarity,
+        character,
         walrus_blob_id,
-        spawn_id,
-        level: 1,
+        mystic_number,
+        mystic_object,
     };
 
-    event::emit(YetiCaughtEvent {
+    event::emit(PhotoMintedEvent {
         player: ctx.sender(),
-        yeti_id: object::id(&yeti),
-        name: yeti.name,
-        rarity: yeti.rarity,
-        walrus_blob_id: yeti.walrus_blob_id,
-        spawn_id: yeti.spawn_id,
+        photo_id: object::id(&photo),
+        name: photo.name,
+        rarity: photo.rarity,
+        character: photo.character,
+        walrus_blob_id: photo.walrus_blob_id,
+        mystic_number: photo.mystic_number,
+        mystic_object: photo.mystic_object,
     });
 
-    transfer::public_transfer(yeti, ctx.sender());
+    transfer::public_transfer(photo, ctx.sender());
 }
 
-public(package) fun validate_metadata(name: &String, rarity: &String, blob: &String) {
+public(package) fun validate_metadata(name: &String, rarity: &String, character: &String, blob: &String) {
     let name_len = string::length(name);
     assert!(name_len > 0 && name_len <= MAX_NAME_BYTES, EInvalidName);
     let raw = string::bytes(rarity);
-    let common = b"Common";
-    let rare = b"Rare";
-    let legendary = b"Legendary";
+    let og = b"OG";
+    let sage = b"Sage";
+    let legend = b"Legend";
+    let mystic = b"Mystic";
     assert!(
-        bytes_eq(raw, &common) || bytes_eq(raw, &rare) || bytes_eq(raw, &legendary),
+        bytes_eq(raw, &og) || bytes_eq(raw, &sage) || bytes_eq(raw, &legend) || bytes_eq(raw, &mystic),
         EInvalidRarity,
     );
-    assert!(string::length(blob) <= MAX_BLOB_BYTES, EInvalidWalrusBlob);
+    assert!(string::length(character) <= MAX_CHARACTER_BYTES, EInvalidName);
+    let blob_len = string::length(blob);
+    assert!(blob_len > 0 && blob_len <= MAX_BLOB_BYTES, EInvalidWalrusBlob);
 }
 
-/// Public inputs, in the order snarkjs emits them:
-/// nullifierHash, spawnLat, spawnLon, spawnId, cosLatScaled, maxDistSq.
-public(package) fun parse_public_inputs(bytes: &vector<u8>): (vector<u8>, u64, u64, u64, u64, u64) {
+/// The only public input snarkjs emits is the nullifier.
+public(package) fun parse_public_inputs(bytes: &vector<u8>): vector<u8> {
     assert!(bytes.length() == PUBLIC_INPUT_BYTES, EInvalidPublicInputsLength);
-
-    let nullifier = copy_bytes(bytes, 0, 32);
-    let spawn_lat = read_u64_le(bytes, 32);
-    let spawn_lon = read_u64_le(bytes, 64);
-    let spawn_id = read_u64_le(bytes, 96);
-    let cos_lat = read_u64_le(bytes, 128);
-    let max_dist = read_u64_le(bytes, 160);
-
-    assert!(spawn_lat <= MAX_SCALED_LAT, EInvalidSpawnCoordinate);
-    assert!(spawn_lon <= MAX_SCALED_LON, EInvalidSpawnCoordinate);
-    assert!(max_dist == MAX_DIST_SQ, EInvalidMaxDistance);
-
-    let band = spawn_lat / 1_000_000;
-    let bands = cosine_bands();
-    assert!(cos_lat == *bands[band], EInvalidCosine);
-
-    (nullifier, spawn_lat, spawn_lon, spawn_id, cos_lat, max_dist)
-}
-
-fun read_u64_le(bytes: &vector<u8>, offset: u64): u64 {
-    let mut i = 8;
-    while (i < 32) {
-        assert!(*bytes[offset + i] == 0, EPublicInputTooWide);
-        i = i + 1;
-    };
-
-    let mut value = 0u64;
-    let mut place = 1u64;
-    i = 0;
-    while (i < 8) {
-        value = value + ((*bytes[offset + i] as u64) * place);
-        if (i < 7) {
-            place = place * 256;
-        };
-        i = i + 1;
-    };
-    value
+    copy_bytes(bytes, 0, 32)
 }
 
 fun copy_bytes(bytes: &vector<u8>, start: u64, len: u64): vector<u8> {
@@ -219,8 +197,9 @@ fun bytes_eq(left: &vector<u8>, right: &vector<u8>): bool {
 }
 
 /// floor(cos((band - 90) degrees) * 1000), with a floor of 1 at the poles.
-/// Band 0 is latitude -90 and band 180 is latitude 90. The client uses this
-/// same table on the scaled spawn latitude (`web/src/lib/zk/cosTable.ts`).
+/// Band 0 is latitude -90 and band 180 is latitude 90. The circuit enforces
+/// this table against the private spawn latitude. It stays in the source so
+/// `web/src/lib/zk/cosTable.ts` can be checked against it.
 fun cosine_bands(): vector<u64> {
     vector[
         1, 17, 34, 52, 69, 87, 104, 121, 139, 156, 173, 190,

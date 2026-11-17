@@ -1,44 +1,44 @@
 "use client";
 
+import { mysticImageSrc } from "../lib/mystic/collection";
 import { CATCH_RADIUS_METERS } from "../lib/zk/encode";
 import type { YetiSpawn } from "../lib/spawns/types";
 import type { ProofStatus } from "../hooks/usePreparedProof";
-import { DEMO_LOCATIONS } from "../lib/geo/demoLocations";
 
 interface SpawnSheetProps {
   spawns: Array<YetiSpawn & { distance: number }>;
   selected: (YetiSpawn & { distance: number }) | null;
   loading: boolean;
-  simulator: boolean;
   proofStatus: ProofStatus;
   proofError: string | null;
   catchError: string | null;
   catchState: "idle" | "photo" | "minting" | "caught";
   txDigest: string | null;
   photoName: string | null;
+  photoUrl: string | null;
   note: string | null;
   onSelect: (spawn: YetiSpawn) => void;
   onClose: () => void;
   onCatch: () => void;
   onLook: () => void;
-  onWalk: (dLat: number, dLon: number) => void;
-  onPlace: (id: string) => void;
+  onShare: () => void;
 }
-
-const STEP = 0.00011;
 
 export function SpawnSheet(props: SpawnSheetProps) {
   const { selected } = props;
   const inRange = selected !== null && selected.distance <= CATCH_RADIUS_METERS;
   const busy = props.catchState === "photo" || props.catchState === "minting";
 
+  const readyToMint = Boolean(props.photoName) && Boolean(selected?.detailsLoaded) && Boolean(selected?.mysticObjectId);
   let action = "Walk closer";
   if (!selected) action = "Pick a Yeti";
-  else if (props.catchState === "caught") action = "Caught";
-  else if (props.catchState === "photo") action = "Saving photo…";
-  else if (props.catchState === "minting") action = "Minting on Sui…";
-  else if (props.proofStatus === "preparing") action = "Catch";
-  else if (inRange) action = "Catch";
+  else if (props.catchState === "caught") action = "Photo minted";
+  else if (props.catchState === "photo") action = "Saving photo to Walrus…";
+  else if (props.catchState === "minting") action = "Minting the photo…";
+  else if (!inRange) action = "Walk closer";
+  else if (!props.photoName) action = "Take a photo";
+  else if (!selected.detailsLoaded) action = "Loading this Yeti…";
+  else action = "Mint this public photo";
 
   return (
     <section className={`sheet${selected ? " is-open" : ""}`} aria-label="Nearby Yetis">
@@ -46,8 +46,12 @@ export function SpawnSheet(props: SpawnSheetProps) {
         <div className="sheet-detail">
           <div className="sheet-heading">
             <div>
+              {selected.imageUrl ? (
+                <img className="yeti-still" src={mysticImageSrc(selected.imageUrl)} alt="" />
+              ) : null}
               <p className={`rarity rarity-${selected.rarity.toLowerCase()}`}>{selected.rarity}</p>
               <h2>{selected.name}</h2>
+              {selected.character ? <p className="place">{selected.character}</p> : null}
               <p className="place">
                 {selected.isPublicVerified ? selected.placeLabel : "Not a confirmed public place"}
               </p>
@@ -64,29 +68,21 @@ export function SpawnSheet(props: SpawnSheetProps) {
             <p className="status">Preparing a private proof on this phone…</p>
           ) : null}
           {props.proofStatus === "ready" && inRange ? (
-            <p className="status ready">Proof ready. Catch when you want.</p>
+            <p className="status ready">Proof ready. Photograph the Yeti, then mint the picture.</p>
           ) : null}
           <button type="button" className="text-button look" onClick={props.onLook}>
             Look at this Yeti
           </button>
-          {props.photoName ? <p className="status">Photo ready. The Yeti is in the picture.</p> : null}
-          {props.simulator ? (
-            <div className="pad" aria-label="Walk simulator">
-              <button type="button" onClick={() => props.onWalk(STEP, 0)} aria-label="Walk north">
-                N
+          {props.photoName ? (
+            <>
+              {props.photoUrl ? <img className="photo-preview" src={props.photoUrl} alt="The photo to mint" /> : null}
+              <p className="status">
+                This picture will be public on Walrus. It can show the place and the people in it.
+              </p>
+              <button type="button" className="text-button look" onClick={props.onShare}>
+                Share photo
               </button>
-              <div>
-                <button type="button" onClick={() => props.onWalk(0, -STEP)} aria-label="Walk west">
-                  W
-                </button>
-                <button type="button" onClick={() => props.onWalk(-STEP, 0)} aria-label="Walk south">
-                  S
-                </button>
-                <button type="button" onClick={() => props.onWalk(0, STEP)} aria-label="Walk east">
-                  E
-                </button>
-              </div>
-            </div>
+            </>
           ) : null}
           {props.proofError || props.catchError ? (
             <p className="error">{props.catchError || props.proofError}</p>
@@ -94,14 +90,14 @@ export function SpawnSheet(props: SpawnSheetProps) {
           {props.note ? <p className="status">{props.note}</p> : null}
           {props.catchState === "caught" && props.txDigest ? (
             <a className="caught" href={`https://suiscan.xyz/testnet/tx/${props.txDigest}`} target="_blank" rel="noreferrer">
-              Yeti caught. View the transaction.
+              Photo minted. View the transaction.
             </a>
           ) : (
             <button
               type="button"
               className="catch"
-              disabled={!inRange || busy || props.catchState === "caught"}
-              onClick={props.onCatch}
+              disabled={busy || props.catchState === "caught" || !inRange || (Boolean(props.photoName) && !readyToMint)}
+              onClick={props.photoName ? props.onCatch : props.onLook}
             >
               {action}
             </button>
@@ -109,7 +105,7 @@ export function SpawnSheet(props: SpawnSheetProps) {
         </div>
       ) : (
         <p className="sheet-hint">
-          {props.loading ? "Looking for public places nearby…" : "Yetis nearby. Tap one, then walk into the ring."}
+          {props.loading ? "Looking for public places nearby…" : "Mystic Yetis nearby. Tap one, then walk into the ring."}
         </p>
       )}
       <div className="spawn-row">
@@ -127,15 +123,6 @@ export function SpawnSheet(props: SpawnSheetProps) {
           </button>
         ))}
       </div>
-      {props.simulator && !selected ? (
-        <div className="places">
-          {DEMO_LOCATIONS.map((place) => (
-            <button key={place.id} type="button" onClick={() => props.onPlace(place.id)}>
-              {place.label}
-            </button>
-          ))}
-        </div>
-      ) : null}
     </section>
   );
 }

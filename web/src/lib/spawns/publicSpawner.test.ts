@@ -16,5 +16,8 @@ describe("selectPublicSpawns", () => {
     expect(first.map((spawn) => spawn.id)).toEqual(second.map((spawn) => spawn.id));
     expect(first.every((spawn) => spawn.isPublicVerified)).toBe(true);
     expect(new Set(first.map((spawn) => spawn.id)).size).toBe(first.length);
+    expect(first.every((spawn) => spawn.name.startsWith("Mystic Yeti #"))).toBe(true);
+    expect(first.every((spawn) => spawn.mysticNumber >= 1 && spawn.mysticNumber <= 5555)).toBe(true);
+    expect(new Set(first.map((spawn) => spawn.mysticNumber)).size).toBe(first.length);
   });
 });

@@ -1,12 +1,7 @@
 import type { Coordinates } from "../geo/distance";
 import type { YetiSpawn } from "../spawns/types";
 import { serializeProof, serializePublicInputs, type SnarkProof } from "./arkworks";
-import {
-  cosineForScaledLatitude,
-  MAX_DIST_SQ,
-  scaleLatitude,
-  scaleLongitude,
-} from "./encode";
+import { scaleLatitude, scaleLongitude } from "./encode";
 
 export const ZK_WASM_URL = "/zk/proximity.wasm";
 export const ZK_ZKEY_URL = "/zk/proximity_final.zkey";
@@ -41,17 +36,12 @@ export async function generateProximityProof(
     throw new Error("The proving files are not in this build yet. Run pnpm setup:zk.");
   }
 
-  const spawnLat = scaleLatitude(spawn.lat);
-  const spawnLon = scaleLongitude(spawn.lon);
   const input = {
     playerLat: scaleLatitude(player.lat).toString(),
     playerLon: scaleLongitude(player.lon).toString(),
     playerSalt: randomSalt().toString(),
-    spawnLat: spawnLat.toString(),
-    spawnLon: spawnLon.toString(),
-    spawnId: BigInt(spawn.id).toString(),
-    cosLatScaled: BigInt(cosineForScaledLatitude(spawnLat)).toString(),
-    maxDistSq: MAX_DIST_SQ.toString(),
+    spawnLat: scaleLatitude(spawn.lat).toString(),
+    spawnLon: scaleLongitude(spawn.lon).toString(),
   };
 
   const snarkjs = await import("snarkjs");
@@ -61,22 +51,13 @@ export async function generateProximityProof(
     ZK_ZKEY_URL,
   );
 
-  if (publicSignals.length !== 6) {
-    throw new Error(`Expected 6 public signals, got ${publicSignals.length}`);
-  }
-  if (
-    publicSignals[1] !== input.spawnLat ||
-    publicSignals[2] !== input.spawnLon ||
-    publicSignals[3] !== input.spawnId ||
-    publicSignals[4] !== input.cosLatScaled ||
-    publicSignals[5] !== input.maxDistSq
-  ) {
-    throw new Error("Groth16 public signal order does not match the Sui contract");
+  if (publicSignals.length !== 1) {
+    throw new Error(`Expected 1 public signal, got ${publicSignals.length}`);
   }
 
   const proofPointsBytes = serializeProof(proof as SnarkProof);
   const publicInputsBytes = serializePublicInputs(publicSignals);
-  if (proofPointsBytes.length !== 128 || publicInputsBytes.length !== 192) {
+  if (proofPointsBytes.length !== 128 || publicInputsBytes.length !== 32) {
     throw new Error("Serialized proof is the wrong size for sui::groth16");
   }
 

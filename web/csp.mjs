@@ -7,7 +7,7 @@ export const contentSecurityPolicy = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https://*.walrus.space https://tiles.openfreemap.org",
   "font-src 'self' data:",
-  "connect-src 'self' https://fullnode.testnet.sui.io wss://fullnode.testnet.sui.io https://faucet.testnet.sui.io https://*.walrus.space https://tiles.openfreemap.org https://overpass-api.de https://overpass.kumi.systems",
+  "connect-src 'self' https://fullnode.testnet.sui.io wss://fullnode.testnet.sui.io https://fullnode.mainnet.sui.io wss://fullnode.mainnet.sui.io https://graphql.mainnet.sui.io https://faucet.testnet.sui.io https://*.walrus.space https://tiles.openfreemap.org https://overpass-api.de https://overpass.kumi.systems",
   "worker-src 'self' blob:",
   "child-src 'self' blob:",
   "manifest-src 'self'",

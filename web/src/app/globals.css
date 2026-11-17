@@ -18,6 +18,17 @@ button { cursor: pointer; }
 a { color: var(--ice); }
 
 .game { position: relative; height: 100dvh; overflow: hidden; }
+.gate {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+}
+.gate h1 { margin: 0; font-size: 28px; }
+.gate p { margin: 0; max-width: 28rem; color: var(--muted); }
+.gate .catch { max-width: 280px; }
 .map-canvas { position: absolute; inset: 0; }
 .map-canvas .maplibregl-canvas { filter: saturate(0.45) hue-rotate(185deg) brightness(0.92); }
 
@@ -98,9 +109,12 @@ a { color: var(--ice); }
 .sheet-heading { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
 .sheet-heading h2 { margin: 0; font-size: 22px; }
 .rarity { margin: 0; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
-.rarity-common { color: #d7f6ff; }
-.rarity-rare { color: #8eb6ff; }
-.rarity-legendary { color: var(--gold); }
+.rarity-og { color: #d7f6ff; }
+.rarity-sage { color: #8eb6ff; }
+.rarity-legend { color: #d7b4ff; }
+.rarity-mystic { color: var(--gold); }
+.yeti-still { width: 72px; height: 72px; object-fit: contain; border-radius: 12px; }
+.photo-preview { width: 100%; max-height: 220px; object-fit: cover; border-radius: 12px; }
 .distance { margin: 0; font-variant-numeric: tabular-nums; }
 .status.ready { color: #b6f3c8; }
 .error { margin: 0; color: var(--danger); font-size: 13px; }
@@ -186,7 +200,7 @@ a { color: var(--ice); }
   color: white;
   font-weight: 700;
 }
-.yeti-marker.rarity-legendary { background: #6a5420; }
+.yeti-marker.rarity-mystic { background: #6a5420; }
 .yeti-marker.is-selected { transform: translateY(-4px) scale(1.08); }
 
 .collection {

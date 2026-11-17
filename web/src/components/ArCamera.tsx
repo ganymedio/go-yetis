@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { drawYeti } from "../lib/ar/drawYeti";
+import { drawYeti, drawYetiImage } from "../lib/ar/drawYeti";
+import { mysticImageSrc } from "../lib/mystic/collection";
 import {
   headingFromOrientation,
   pitchFromBeta,
@@ -30,8 +31,20 @@ export function ArCamera({ stream, player, spawn, onCapture, onClose }: ArCamera
   const [canCapture, setCanCapture] = useState(false);
   const statusRef = useRef(status);
   const captureRef = useRef(false);
+  const artRef = useRef<HTMLImageElement | null>(null);
   playerRef.current = player;
   spawnRef.current = spawn;
+
+  useEffect(() => {
+    const url = spawn.imageUrl ? mysticImageSrc(spawn.imageUrl) : "";
+    artRef.current = null;
+    if (!url) return;
+    const image = new Image();
+    image.onload = () => {
+      artRef.current = image;
+    };
+    image.src = url;
+  }, [spawn.imageUrl]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -114,7 +127,10 @@ export function ArCamera({ stream, player, spawn, onCapture, onClose }: ArCamera
         show("The Yeti is not in view. Turn toward its spot on the map.", false);
         return;
       }
-      drawYeti(context, placed.centerX, placed.footY, placed.footY - placed.headY, spawnRef.current.rarity);
+      const yetiHeight = placed.footY - placed.headY;
+      const art = artRef.current;
+      if (art) drawYetiImage(context, art, placed.centerX, placed.footY, yetiHeight);
+      else drawYeti(context, placed.centerX, placed.footY, yetiHeight, spawnRef.current.rarity);
       show(`${spawnRef.current.name} · ${Math.round(placed.distanceM)} m`, true);
     };
     frame = requestAnimationFrame(draw);
