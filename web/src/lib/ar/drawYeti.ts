@@ -24,8 +24,9 @@ export function drawYeti(
   ctx.fill();
 
   ctx.fillStyle = fur;
-  ctx.strokeStyle = "#243140";
-  ctx.lineWidth = Math.max(2, height * 0.012);
+  ctx.strokeStyle = "#141820";
+  ctx.lineWidth = Math.max(4, height * 0.035);
+  ctx.lineJoin = "round";
 
   const leg = (side: number) => {
     ctx.beginPath();
@@ -52,6 +53,18 @@ export function drawYeti(
 
   ctx.beginPath();
   ctx.arc(0, -height * 0.74, width * 0.24, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#7eb6ff";
+  ctx.beginPath();
+  ctx.ellipse(0, -height * 0.7, width * 0.14, height * 0.08, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = "#7eb6ff";
+  ctx.beginPath();
+  ctx.ellipse(-width * 0.42, -height * 0.4, width * 0.07, height * 0.05, 0, 0, Math.PI * 2);
+  ctx.ellipse(width * 0.42, -height * 0.4, width * 0.07, height * 0.05, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 

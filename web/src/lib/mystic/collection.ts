@@ -7,6 +7,7 @@ export const MYSTIC_SUPPLY = 5555;
 export const MYSTIC_PACKAGE =
   "0xb07b09b016d28f989b6adda8069096da0c0a0ff6490f6e0866858c023b061bee";
 export const MYSTIC_TYPE = `${MYSTIC_PACKAGE}::mystic_yeti::MysticYeti`;
+// Both builds read the Yetis here. The mint does not write to mainnet.
 export const MYSTIC_GRAPHQL = "https://graphql.mainnet.sui.io/graphql";
 
 const TIERS: Record<string, YetiRarity> = {

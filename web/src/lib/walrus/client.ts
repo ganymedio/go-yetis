@@ -1,10 +1,7 @@
-const DEFAULT_PUBLISHER = "https://publisher.walrus-testnet.walrus.space";
-const DEFAULT_AGGREGATOR = "https://aggregator.walrus-testnet.walrus.space";
+import { suiConfig } from "../sui/config";
 
-export const WALRUS_PUBLISHER =
-  process.env.NEXT_PUBLIC_WALRUS_PUBLISHER || DEFAULT_PUBLISHER;
-export const WALRUS_AGGREGATOR =
-  process.env.NEXT_PUBLIC_WALRUS_AGGREGATOR || DEFAULT_AGGREGATOR;
+export const WALRUS_PUBLISHER = suiConfig.walrusPublisher;
+export const WALRUS_AGGREGATOR = suiConfig.walrusAggregator;
 
 export const WALRUS_EPOCHS = 5;
 

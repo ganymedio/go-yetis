@@ -14,12 +14,14 @@ module go_yetis::go_yetis;
 use std::string::{Self, String};
 use sui::event;
 use sui::groth16::{Self, PreparedVerifyingKey};
+use sui::hash;
 use sui::object::{Self, ID};
 use sui::table::{Self, Table};
 use sui::transfer;
 use sui::tx_context::TxContext;
 
 const PUBLIC_INPUT_BYTES: u64 = 32;
+const DIGEST_BYTES: u64 = 32;
 const MAX_NAME_BYTES: u64 = 48;
 const MAX_CHARACTER_BYTES: u64 = 64;
 const MAX_BLOB_BYTES: u64 = 128;
@@ -32,6 +34,8 @@ public const EInvalidRarity: u64 = 6;
 public const EInvalidName: u64 = 7;
 public const EInvalidWalrusBlob: u64 = 8;
 public const EInvalidMysticNumber: u64 = 10;
+public const EInvalidJpegDigest: u64 = 11;
+public const EExifPresent: u64 = 12;
 
 public struct AdminCap has key {
     id: UID,
@@ -56,6 +60,8 @@ public struct YetiPhoto has key, store {
     mystic_number: u64,
     /// Object id of that mainnet Mystic Yeti. The original NFT is not transferred.
     mystic_object: address,
+    /// `sui::hash::blake2b256` of the exact JPEG bytes stored on Walrus.
+    jpeg_digest: vector<u8>,
 }
 
 public struct PhotoMintedEvent has copy, drop {
@@ -67,6 +73,7 @@ public struct PhotoMintedEvent has copy, drop {
     walrus_blob_id: String,
     mystic_number: u64,
     mystic_object: address,
+    jpeg_digest: vector<u8>,
 }
 
 fun init(ctx: &mut TxContext) {
@@ -103,11 +110,14 @@ public entry fun mint_photo(
     walrus_blob_id: String,
     mystic_number: u64,
     mystic_object: address,
+    jpeg_bytes: vector<u8>,
+    jpeg_digest: vector<u8>,
     ctx: &mut TxContext,
 ) {
     validate_metadata(&yeti_name, &yeti_rarity, &character, &walrus_blob_id);
     assert!(mystic_number >= 1 && mystic_number <= MYSTIC_SUPPLY, EInvalidMysticNumber);
     assert!(mystic_object != @0x0, EInvalidMysticNumber);
+    assert_clean_committed(jpeg_bytes, &jpeg_digest);
     let nullifier = parse_public_inputs(&public_inputs_bytes);
 
     assert!(!table::contains(&registry.used_nullifiers, nullifier), EProofAlreadyUsed);
@@ -133,6 +143,7 @@ public entry fun mint_photo(
         walrus_blob_id,
         mystic_number,
         mystic_object,
+        jpeg_digest,
     };
 
     event::emit(PhotoMintedEvent {
@@ -144,6 +155,7 @@ public entry fun mint_photo(
         walrus_blob_id: photo.walrus_blob_id,
         mystic_number: photo.mystic_number,
         mystic_object: photo.mystic_object,
+        jpeg_digest: photo.jpeg_digest,
     });
 
     transfer::public_transfer(photo, ctx.sender());
@@ -164,6 +176,51 @@ public(package) fun validate_metadata(name: &String, rarity: &String, character:
     assert!(string::length(character) <= MAX_CHARACTER_BYTES, EInvalidName);
     let blob_len = string::length(blob);
     assert!(blob_len > 0 && blob_len <= MAX_BLOB_BYTES, EInvalidWalrusBlob);
+}
+
+/// `sui::hash::blake2b256` of the JPEG. exifaway recomputes this from the Walrus blob.
+public fun jpeg_digest(bytes: &vector<u8>): vector<u8> {
+    hash::blake2b256(bytes)
+}
+
+/// True when a JPEG still has an APP1 segment, which is where EXIF and GPS live.
+/// The scan stops at the image data. exifaway dry-runs this on Sui for free.
+public fun jpeg_has_app1(bytes: &vector<u8>): bool {
+    let len = bytes.length();
+    if (len < 4 || *bytes[0] != 0xff || *bytes[1] != 0xd8) {
+        return false
+    };
+    let mut offset = 2;
+    while (offset + 3 < len) {
+        if (*bytes[offset] != 0xff) {
+            return false
+        };
+        let marker = *bytes[offset + 1];
+        if (marker == 0xd9 || marker == 0xda) {
+            return false
+        };
+        if (marker == 0xe1) {
+            return true
+        };
+        let length = ((*bytes[offset + 2] as u64) << 8) + (*bytes[offset + 3] as u64);
+        if (length < 2 || offset + 2 + length > len) {
+            return false
+        };
+        offset = offset + 2 + length;
+    };
+    false
+}
+
+/// Dry-run entry. Checks the Sui hash and the marker scan against the published bytes.
+public fun assert_clean_committed(bytes: vector<u8>, expected_digest: &vector<u8>) {
+    assert!(expected_digest.length() == DIGEST_BYTES, EInvalidJpegDigest);
+    assert!(jpeg_digest(&bytes) == *expected_digest, EInvalidJpegDigest);
+    assert!(!jpeg_has_app1(&bytes), EExifPresent);
+}
+
+/// Dry-run entry for a photo that is too large to send whole. Scans the header only.
+public fun assert_no_app1(bytes: vector<u8>) {
+    assert!(!jpeg_has_app1(&bytes), EExifPresent);
 }
 
 /// The only public input snarkjs emits is the nullifier.

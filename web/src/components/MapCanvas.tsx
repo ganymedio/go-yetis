@@ -6,6 +6,7 @@ import { CATCH_RADIUS_METERS } from "../lib/zk/encode";
 import { circleRing } from "../lib/geo/circle";
 import type { Coordinates } from "../lib/geo/distance";
 import type { YetiSpawn } from "../lib/spawns/types";
+import { yetiMarkerMarkup } from "./YetiArt";
 
 const STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
 
@@ -50,6 +51,9 @@ export function MapCanvas({
         pitch: 40,
       });
       map.on("dragstart", () => callbacks.current.onUserDrag());
+      const observer = new ResizeObserver(() => map.resize());
+      observer.observe(container);
+      map.once("remove", () => observer.disconnect());
       map.on("load", () => {
         map.addSource("catch-radius", {
           type: "geojson",
@@ -104,7 +108,7 @@ export function MapCanvas({
       if (!playerMarker.current) {
         const element = document.createElement("div");
         element.className = "player-marker";
-        element.textContent = "You";
+        element.innerHTML = yetiMarkerMarkup();
         playerMarker.current = new maplibregl.Marker({ element, anchor: "center" })
           .setLngLat([player.lon, player.lat])
           .addTo(map);
@@ -127,7 +131,7 @@ export function MapCanvas({
         element.className = `yeti-marker rarity-${spawn.rarity.toLowerCase()}${
           spawn.id === selectedId ? " is-selected" : ""
         }`;
-        element.textContent = spawn.rarity === "Mystic" ? "★" : "Y";
+        element.innerHTML = yetiMarkerMarkup();
         element.setAttribute("aria-label", spawn.name);
         element.onclick = (event) => {
           event.stopPropagation();

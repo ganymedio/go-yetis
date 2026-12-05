@@ -3,6 +3,7 @@ import { contentSecurityPolicy } from "./csp.mjs";
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  transpilePackages: ["exifaway"],
   poweredByHeader: false,
   async headers() {
     return [

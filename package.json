@@ -3,9 +3,11 @@
   "private": true,
   "packageManager": "pnpm@12.21.0",
   "scripts": {
-    "dev": "pnpm --filter web dev",
+    "dev": "pnpm --filter web dev:testnet",
+    "dev:testnet": "pnpm --filter web dev:testnet",
+    "dev:mainnet": "pnpm --filter web dev:mainnet",
     "build": "pnpm --filter web build",
-    "test": "pnpm --filter web --filter freeze test",
+    "test": "pnpm --filter web --filter freeze --filter exifaway test",
     "setup:zk": "bash scripts/setup-zk.sh",
     "export:vk": "tsx scripts/exportSuiVk.ts"
   },

@@ -1,6 +1,8 @@
 "use client";
 
 import { mysticImageSrc } from "../lib/mystic/collection";
+import { YetiArt } from "./YetiArt";
+import { explorerTxUrl } from "../lib/sui/config";
 import { CATCH_RADIUS_METERS } from "../lib/zk/encode";
 import type { YetiSpawn } from "../lib/spawns/types";
 import type { ProofStatus } from "../hooks/usePreparedProof";
@@ -43,14 +45,30 @@ export function SpawnSheet(props: SpawnSheetProps) {
   return (
     <section className={`sheet${selected ? " is-open" : ""}`} aria-label="Nearby Yetis">
       {selected ? (
-        <div className="sheet-detail">
+        <div className="sheet-detail cabinet">
+          <div className="cabinet-yeti">
+            {selected.imageUrl ? (
+              <img
+                className="yeti-still"
+                src={mysticImageSrc(selected.imageUrl)}
+                alt=""
+                onError={(event) => {
+                  event.currentTarget.src = "/yeti-faces/calm.png";
+                }}
+              />
+            ) : (
+              <YetiArt className="yeti-still" />
+            )}
+            <p className="pixel-name">[{selected.name}]</p>
+            <p className="stat">RARITY: [{selected.rarity}]</p>
+            <p className="stat">
+              DISTANCE: [{Math.round(selected.distance)} M]
+            </p>
+            <p className="stat">{inRange ? "STATUS: [IN RANGE]" : `STATUS: [NEED ${CATCH_RADIUS_METERS} M]`}</p>
+          </div>
+          <div className="cabinet-panel">
           <div className="sheet-heading">
             <div>
-              {selected.imageUrl ? (
-                <img className="yeti-still" src={mysticImageSrc(selected.imageUrl)} alt="" />
-              ) : null}
-              <p className={`rarity rarity-${selected.rarity.toLowerCase()}`}>{selected.rarity}</p>
-              <h2>{selected.name}</h2>
               {selected.character ? <p className="place">{selected.character}</p> : null}
               <p className="place">
                 {selected.isPublicVerified ? selected.placeLabel : "Not a confirmed public place"}
@@ -60,10 +78,6 @@ export function SpawnSheet(props: SpawnSheetProps) {
               Close
             </button>
           </div>
-          <p className="distance">
-            {Math.round(selected.distance)} m
-            {inRange ? " · in range" : ` · need ${CATCH_RADIUS_METERS} m`}
-          </p>
           {props.proofStatus === "preparing" && inRange ? (
             <p className="status">Preparing a private proof on this phone…</p>
           ) : null}
@@ -89,7 +103,7 @@ export function SpawnSheet(props: SpawnSheetProps) {
           ) : null}
           {props.note ? <p className="status">{props.note}</p> : null}
           {props.catchState === "caught" && props.txDigest ? (
-            <a className="caught" href={`https://suiscan.xyz/testnet/tx/${props.txDigest}`} target="_blank" rel="noreferrer">
+            <a className="caught" href={explorerTxUrl(props.txDigest)} target="_blank" rel="noreferrer">
               Photo minted. View the transaction.
             </a>
           ) : (
@@ -102,6 +116,7 @@ export function SpawnSheet(props: SpawnSheetProps) {
               {action}
             </button>
           )}
+          </div>
         </div>
       ) : (
         <p className="sheet-hint">
@@ -118,6 +133,13 @@ export function SpawnSheet(props: SpawnSheetProps) {
             }`}
             onClick={() => props.onSelect(spawn)}
           >
+            <img
+              src={spawn.imageUrl ? mysticImageSrc(spawn.imageUrl) : "/yeti-faces/calm.png"}
+              alt=""
+              onError={(event) => {
+                event.currentTarget.src = "/yeti-faces/calm.png";
+              }}
+            />
             <strong>{spawn.name}</strong>
             <span>{Math.round(spawn.distance)} m</span>
           </button>

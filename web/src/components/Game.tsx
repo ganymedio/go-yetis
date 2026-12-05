@@ -3,6 +3,7 @@
 import { useConnectWallet, useDisconnectWallet, useWallets } from "@mysten/dapp-kit";
 import { useEffect, useMemo, useState } from "react";
 import { CollectionDrawer } from "./CollectionDrawer";
+import { BrandWord, YetiArt } from "./YetiArt";
 import { ArCamera } from "./ArCamera";
 import { MapCanvas } from "./MapCanvas";
 import { SpawnSheet } from "./SpawnSheet";
@@ -12,7 +13,7 @@ import { useSpawns } from "../hooks/useSpawns";
 import { useWakeLock } from "../hooks/useWakeLock";
 import { getDistanceMeters } from "../lib/geo/distance";
 import { loadOwnedPhotos, type OwnedPhoto } from "../lib/sui/collection";
-import { contractConfigured, shortAddress } from "../lib/sui/config";
+import { contractConfigured, shortAddress, suiConfig } from "../lib/sui/config";
 import { useGameSession } from "../lib/sui/session";
 import { buildCatchTransaction } from "../lib/sui/transactions";
 import { uploadCleanSnapshot } from "../lib/walrus/snapshot";
@@ -44,7 +45,6 @@ export function Game() {
   const [collectionOpen, setCollectionOpen] = useState(false);
   const [owned, setOwned] = useState<OwnedPhoto[]>([]);
   const [ownedLoading, setOwnedLoading] = useState(false);
-  const [guestBusy, setGuestBusy] = useState(false);
 
   useWakeLock(true);
 
@@ -131,24 +131,15 @@ export function Game() {
     }
   }
 
-  async function useDemoWallet() {
-    setGuestBusy(true);
-    setCatchError(null);
-    try {
-      await session.prepareGuest();
-      setWalletOpen(false);
-    } catch (error) {
-      setCatchError(error instanceof Error ? error.message : "Could not fund the demo wallet");
-    } finally {
-      setGuestBusy(false);
-    }
+  function openInSlush() {
+    window.location.assign(`https://my.slush.app/browse/${window.location.href}`);
   }
 
   async function catchYeti() {
     if (!selected) return;
     if (!session.address) {
       setWalletOpen(true);
-      setCatchError("Choose a demo wallet or connect one, then mint the photo again.");
+      setCatchError("Connect a wallet, then mint the photo again.");
       return;
     }
     if (!photo) {
@@ -164,9 +155,9 @@ export function Game() {
     try {
       const payload = await proof.ensureProof();
       setCatchState("photo");
-      const blobId = await uploadCleanSnapshot(photo);
+      const uploaded = await uploadCleanSnapshot(photo);
       setCatchState("minting");
-      const tx = buildCatchTransaction(payload, selected, blobId);
+      const tx = buildCatchTransaction(payload, selected, uploaded.blobId, uploaded.digest, uploaded.bytes);
       const digest = await session.submit(tx);
       setTxDigest(digest);
       setCatchState("caught");
@@ -206,96 +197,103 @@ export function Game() {
   if (!player) {
     return (
       <main className="game gate">
-        <p className="mark">Go Yetis</p>
-        <h1>Location is required</h1>
-        <p>Yetis are at real places near you. The game starts after the browser shares your location.</p>
-        <p>
-          The map loads tiles for the area around you, and the place search sends a rough box to
-          OpenStreetMap. Those services see that area and your IP address. They do not receive a precise GPS point.
-        </p>
-        {location.gpsError ? <p className="error">{location.gpsError}</p> : null}
-        <button type="button" className="catch" onClick={() => location.requestGps()}>
-          Use my location
-        </button>
+        <div className="gate-card">
+          <YetiArt className="gate-yeti" cycle />
+          <BrandWord />
+          <h1>Location is required</h1>
+          <p>Yetis are at real places near you. The game starts after the browser shares your location.</p>
+          <p>
+            The map loads tiles for the area around you, and the place search sends a rough box to
+            OpenStreetMap. Those services see that area and your IP address. They do not receive a precise GPS point.
+          </p>
+          {location.gpsError ? <p className="error">{location.gpsError}</p> : null}
+          <button type="button" className="catch" onClick={() => location.requestGps()}>
+            Use my location
+          </button>
+        </div>
       </main>
     );
   }
 
   return (
-    <main className="game">
-      <header className="topbar">
-        <div>
-          <p className="mark">Go Yetis</p>
-          <p className="sub">
-            {player && location.accuracy
-              ? `GPS ±${Math.round(location.accuracy)} m`
-              : "Finding you"}
+    <main className="game playfield">
+      <div className="hud">
+        <header className="topbar">
+          <div className="brand">
+            <img className="brand-face" src="/yeti-faces/calm.png" alt="" />
+            <div>
+              <BrandWord />
+              <p className="sub">
+                {player && location.accuracy
+                  ? `GPS ±${Math.round(location.accuracy)} m`
+                  : "Finding you"}
+              </p>
+            </div>
+          </div>
+          <div className="top-actions">
+            <button type="button" className="chip" onClick={() => location.stopLocation()}>
+              Stop GPS
+            </button>
+            <button type="button" className="chip" onClick={() => setCollectionOpen(true)}>
+              Photos
+            </button>
+            <button type="button" className="chip" onClick={() => setWalletOpen((open) => !open)}>
+              {session.address ? shortAddress(session.address) : "Wallet"}
+            </button>
+          </div>
+        </header>
+
+        {location.gpsError ? <p className="banner">{location.gpsError}</p> : null}
+        {spawnError ? <p className="banner">{spawnError}</p> : null}
+        {!contractConfigured() ? (
+          <p className="banner">
+            <span className="pixel-name">Testnet</span>
+            Map and proofs work now. Publishing the Sui contract mints the photo on {suiConfig.network}.
           </p>
-        </div>
-        <div className="top-actions">
-          <button type="button" className="chip" onClick={() => location.stopLocation()}>
-            Stop location
-          </button>
-          <button type="button" className="chip" onClick={() => setCollectionOpen(true)}>
-            Photos
-          </button>
-          <button type="button" className="chip" onClick={() => setWalletOpen((open) => !open)}>
-            {session.address ? shortAddress(session.address) : "Wallet"}
-          </button>
-        </div>
-      </header>
+        ) : null}
 
-      {location.gpsError ? <p className="banner">{location.gpsError}</p> : null}
-      {spawnError ? <p className="banner">{spawnError}</p> : null}
-      {!contractConfigured() ? (
-        <p className="banner">
-          Map and proofs work now. Publishing the Sui contract mints the photo on testnet.
-        </p>
-      ) : null}
-
-      {walletOpen ? (
-        <div className="wallet-panel">
-          <button type="button" onClick={() => void useDemoWallet()} disabled={guestBusy}>
-            {guestBusy ? "Funding demo wallet…" : "Use a demo wallet"}
-          </button>
-          {wallets.map((wallet) => (
-            <button
-              key={wallet.name}
-              type="button"
-              onClick={() => {
-                connect({ wallet });
-                setWalletOpen(false);
-              }}
-            >
-              {wallet.name}
+        {walletOpen ? (
+          <div className="wallet-panel">
+            <button type="button" onClick={openInSlush}>
+              Open in Slush
             </button>
-          ))}
-          {session.kind === "wallet" ? (
-            <button type="button" onClick={() => disconnect()}>
-              Disconnect
-            </button>
-          ) : null}
-          {session.status ? <p>{session.status}</p> : null}
-          {wallets.length === 0 ? (
-            <p>No wallet extension on this phone. The demo wallet can mint the photo.</p>
-          ) : null}
-        </div>
-      ) : null}
+            {wallets.map((wallet) => (
+              <button
+                key={wallet.name}
+                type="button"
+                onClick={() => {
+                  connect({ wallet });
+                  setWalletOpen(false);
+                }}
+              >
+                {wallet.name}
+              </button>
+            ))}
+            {session.address ? (
+              <button type="button" onClick={() => disconnect()}>
+                Disconnect
+              </button>
+            ) : null}
+            <p>On a phone, open the game in Slush. On a computer, connect Slush or a wallet extension.</p>
+          </div>
+        ) : null}
+      </div>
 
-      <MapCanvas
-        player={player}
-        spawns={nearby}
-        selectedId={selectedId}
-        following={location.following}
-        onSelect={selectSpawn}
-        onUserDrag={() => location.setFollowing(false)}
-      />
-
-      {!location.following ? (
-        <button type="button" className="recenter" onClick={() => location.setFollowing(true)}>
-          Recenter
-        </button>
-      ) : null}
+      <div className="stage">
+        <MapCanvas
+          player={player}
+          spawns={nearby}
+          selectedId={selectedId}
+          following={location.following}
+          onSelect={selectSpawn}
+          onUserDrag={() => location.setFollowing(false)}
+        />
+        {!location.following ? (
+          <button type="button" className="recenter" onClick={() => location.setFollowing(true)}>
+            Recenter
+          </button>
+        ) : null}
+      </div>
 
       <SpawnSheet
         spawns={nearby}

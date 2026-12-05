@@ -1,6 +1,6 @@
 # Go Yetis
 
-A mobile web game. A player walks to a public place and catches a Yeti on Sui testnet.
+A mobile web game. A player walks to a public place and mints a photo of a Mystic Yeti. The site is built for Sui testnet or Sui mainnet. Players do not switch networks in the page. The wallet follows the site they opened.
 
 Follow [Run it locally from zero](#run-it-locally-from-zero) if you are setting the game up. [For players](#for-players) is only for someone who already has the site open.
 
@@ -191,24 +191,25 @@ If publish or the register call fails because the gas budget is too high for the
 cp web/.env.example web/.env.local
 ```
 
-Open `web/.env.local` and set the two ids from step 8. Leave the Walrus lines as they are. They already point at Walrus testnet.
+Open `web/.env.local` and set the network and the two ids from step 8. Leave the Walrus lines unset. The photo is stored on the Walrus network that matches `NEXT_PUBLIC_SUI_NETWORK`.
 
 ```
+NEXT_PUBLIC_SUI_NETWORK=testnet
 NEXT_PUBLIC_PACKAGE_ID=0xYOUR_PACKAGE_ID
 NEXT_PUBLIC_REGISTRY_ID=0xYOUR_REGISTRY_ID
-NEXT_PUBLIC_WALRUS_PUBLISHER=https://publisher.walrus-testnet.walrus.space
-NEXT_PUBLIC_WALRUS_AGGREGATOR=https://aggregator.walrus-testnet.walrus.space
 ```
 
-The Sui network for the new photo is testnet inside the page code. These ids choose the contract you published. They do not switch the mint to mainnet.
+`pnpm dev` builds the testnet site. `pnpm dev:mainnet` builds the mainnet site. Each site needs the package and registry published on that network. A testnet package id will not mint on the mainnet site.
 
-The Yetis on the map are the existing Mystic Yetis collection on Sui mainnet. There are 5,555 of them. The place and the hour choose which one appears, and the page loads that Yeti's real artwork. The mint does not create another Yeti and does not move the original. It stores the AR photo on Walrus and records which Mystic Yeti was in the picture.
+The Yetis on the map are the existing Mystic Yetis collection on Sui mainnet, on both builds. There are 5,555 of them. Reading one does not write to mainnet. The place and the hour choose which one appears, and the page loads that Yeti's real artwork. The mint does not create another Yeti and does not move the original. It stores the AR photo on the Walrus network of this build and records which Mystic Yeti was in the picture.
 
 ### 10. Start the page
 
 ```bash
 pnpm dev
 ```
+
+That is the testnet site. For a mainnet site, publish the contract on mainnet, put those ids in `web/.env.local`, and run `pnpm dev:mainnet`.
 
 Open <http://localhost:3000>.
 
@@ -239,12 +240,12 @@ On the phone, allow location. Tap a Yeti, then **Look at this Yeti**, and allow 
 ### 11. Catch one
 
 1. Tap **Wallet**.
-2. Tap **Use a demo wallet**. Wait until it finishes funding. That wallet asks the testnet faucet for its own coins.
+2. On a phone, tap **Open in Slush**. The game opens inside the Slush app, or in the Slush website if the app is not installed. Then tap **Slush** and approve the connection. On a computer, tap **Slush** or a wallet extension. The wallet switches to the network this site was built for and pays the mint with SUI on that network.
 3. Tap the Yeti again if the sheet closed.
 4. Tap **Take a photo**. Point the phone at the Yeti's spot. Its real artwork stands there. Turn away and it leaves the picture. Tap **Take photo**.
 5. Tap **Share photo** if you want to post it. The share sheet includes the picture and the text `#MysticYetis`. Instagram often keeps the picture and drops the caption, so the tag may need to be added again in that app.
 6. Look at the picture. The page tells you it will be public. Tap **Mint this public photo**. The first proof can take a little while. The button then says it is saving the photo to Walrus, then minting it. The mint does not run if Walrus does not take the file, or if the file still has camera metadata.
-7. A successful mint shows a link to the testnet transaction. Tap **Photos** to see the picture.
+7. A successful mint shows a link to the transaction. Tap **Photos** to see the picture. Anyone can check that the stored picture has no EXIF. See [Check a photo](#check-a-photo).
 
 The photo is the thing you receive. The Mystic Yeti in it stays with its owner. The page redraws the picture before the upload and refuses to send it if camera metadata is still present. The transaction does not include the player's coordinates or the coordinates of the spot.
 
@@ -262,6 +263,14 @@ Minting saves that picture after you have seen it and been told it will be publi
 
 The picture itself can still show the street and the people in it, and anyone with the blob id can fetch it. The map tiles and the place search see a rough area around you and your IP address. They do not receive a precise GPS point.
 
-Tap **Wallet**, then either connect a wallet or tap **Use a demo wallet**.
+Tap **Wallet**. On a phone, tap **Open in Slush**, then connect. On a computer, connect Slush or a wallet extension. The wallet pays the mint on the network this site was built for.
 
 You do not install Node, circom, or Sui. You do not build proof files or publish a contract.
+
+## Check a photo
+
+Before the picture is uploaded, the page asks Sui to dry-run `assert_clean_committed` on the exact JPEG bytes. That runs the published scanner and `sui::hash::blake2b256`. It is not a transaction and costs nothing. If Sui rejects the bytes, the page stops. Nothing is uploaded to Walrus and nothing is minted.
+
+The mint transaction then carries those same bytes. `mint_photo` runs the same scan before it creates the photo object. A rejection aborts the transaction, so no photo object is created.
+
+The whole photo has to fit in that transaction, so the page shrinks it until it is at most 48 KB. The camera metadata is in the header, and the scan sees the whole file.

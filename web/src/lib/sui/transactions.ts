@@ -6,7 +6,9 @@ import { contractConfigured, suiConfig } from "./config";
 export function buildCatchTransaction(
   proof: SuiProofPayload,
   spawn: YetiSpawn,
-  walrusBlobId = "",
+  walrusBlobId: string,
+  jpegDigest: Uint8Array,
+  jpegBytes: Uint8Array,
 ): Transaction {
   if (!contractConfigured()) {
     throw new Error("Set NEXT_PUBLIC_PACKAGE_ID and NEXT_PUBLIC_REGISTRY_ID after publishing the contract.");
@@ -25,6 +27,8 @@ export function buildCatchTransaction(
       tx.pure.string(walrusBlobId),
       tx.pure.u64(spawn.mysticNumber),
       tx.pure.address(spawn.mysticObjectId),
+      tx.pure.vector("u8", Array.from(jpegBytes)),
+      tx.pure.vector("u8", Array.from(jpegDigest)),
     ],
   });
   return tx;

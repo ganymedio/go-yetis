@@ -188,6 +188,28 @@ importers:
         specifier: ^5.9.2
         version: 5.9.3
 
+  packages/exifaway:
+    dependencies:
+      '@mysten/sui':
+        specifier: ^1.38.0
+        version: 1.45.2(typescript@5.9.3)
+      '@noble/hashes':
+        specifier: ^1.8.0
+        version: 1.8.0
+      tsx:
+        specifier: ^4.20.5
+        version: 4.23.15
+    devDependencies:
+      '@types/node':
+        specifier: ^22.17.0
+        version: 22.20.5
+      typescript:
+        specifier: ^5.9.2
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.0
+        version: 3.2.7(@types/node@22.20.5)(tsx@4.23.15)
+
   packages/freeze:
     dependencies:
       tsx:
@@ -206,6 +228,12 @@ importers:
 
   web:
     dependencies:
+      '@fontsource/lilita-one':
+        specifier: ^5.3.0
+        version: 5.3.0
+      '@fontsource/silkscreen':
+        specifier: ^5.3.0
+        version: 5.3.0
       '@mysten/dapp-kit':
         specifier: ^0.19.5
         version: 0.19.11(@tanstack/react-query@5.107.1(@types/react@19.3.0)(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.9.3)
@@ -215,9 +243,15 @@ importers:
       '@noble/curves':
         specifier: ^1.9.0
         version: 1.9.7
+      '@noble/hashes':
+        specifier: ^1.8.0
+        version: 1.8.0
       '@tanstack/react-query':
         specifier: ^5.90.0
         version: 5.107.1(@types/react@19.3.0)(react@19.3.1)
+      exifaway:
+        specifier: workspace:*
+        version: link:../packages/exifaway
       maplibre-gl:
         specifier: ^5.6.0
         version: 5.24.1
@@ -446,6 +480,12 @@ packages:
 
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
+
+  '@fontsource/lilita-one@5.3.0':
+    resolution: {integrity: sha512-bNW3tD+m5pOsAQpW/NvtRbFthFe+B73hDJK2DLLCFCtF+1p+UMBgo7ibxdcb9Sftr06LKAVbt080wiMdSqGbOg==}
+
+  '@fontsource/silkscreen@5.3.0':
+    resolution: {integrity: sha512-M1NQ3LQH0LFNvyFPd/piHEGMImPPtpLglNnLC6Vdcq9kL0jNIOtTQmksAWCc4enbDnw1OnIpZtjNEfRqYm/QmA==}
 
   '@gql.tada/cli-utils@1.9.5':
     resolution: {integrity: sha512-v/bp+YtSrN9SqekDIGYwvbUQjeh0OQcVcVQVdQ2+uT22ljlyfOP0I/Atl1l1S/CtQtkbMQblQ0c7xtnwWZnG1w==}
@@ -2051,6 +2091,10 @@ snapshots:
 
   '@floating-ui/utils@0.2.12': {}
 
+  '@fontsource/lilita-one@5.3.0': {}
+
+  '@fontsource/silkscreen@5.3.0': {}
+
   '@gql.tada/cli-utils@1.9.5(@0no-co/graphqlsp@1.18.0(graphql@16.15.0)(typescript@5.9.3))(graphql@16.15.0)(typescript@5.9.3)':
     dependencies:
       '@0no-co/graphqlsp': 1.18.0(graphql@16.15.0)(typescript@5.9.3)
@@ -2708,7 +2752,7 @@ snapshots:
 
   '@scure/bip32@1.7.0':
     dependencies:
-      '@noble/curves': 1.9.7
+      '@noble/curves': 1.9.4
       '@noble/hashes': 1.8.0
       '@scure/base': 1.2.6
 

@@ -97,3 +97,39 @@ fun rejects_an_empty_name() {
         &string::utf8(b""),
     );
 }
+
+#[test]
+fun blake2b256_of_a_clean_jpeg_matches_the_published_vector() {
+    let bytes = vector[0xff, 0xd8, 0xff, 0xd9];
+    let digest = go_yetis::jpeg_digest(&bytes);
+    let expected = vector[
+        31, 40, 241, 33, 127, 115, 38, 14, 17, 156, 102, 151, 161, 95, 72, 124,
+        247, 135, 218, 168, 37, 48, 7, 246, 123, 108, 183, 0, 105, 1, 35, 237,
+    ];
+    assert!(digest == expected);
+    assert!(!go_yetis::jpeg_has_app1(&bytes));
+}
+
+#[test]
+fun an_app1_segment_is_exif() {
+    let bytes = vector[
+        0xff, 0xd8, 0xff, 0xe1, 0x00, 0x08, 0x45, 0x78, 0x69, 0x66, 0x00, 0x00, 0xff, 0xd9,
+    ];
+    assert!(go_yetis::jpeg_has_app1(&bytes));
+}
+
+#[test]
+fun a_clean_photo_passes_the_mint_scan() {
+    let bytes = vector[0xff, 0xd8, 0xff, 0xd9];
+    let digest = go_yetis::jpeg_digest(&bytes);
+    go_yetis::assert_clean_committed(bytes, &digest);
+}
+
+#[test, expected_failure(abort_code = go_yetis::EExifPresent)]
+fun the_mint_scan_rejects_exif() {
+    let bytes = vector[
+        0xff, 0xd8, 0xff, 0xe1, 0x00, 0x08, 0x45, 0x78, 0x69, 0x66, 0x00, 0x00, 0xff, 0xd9,
+    ];
+    let digest = go_yetis::jpeg_digest(&bytes);
+    go_yetis::assert_clean_committed(bytes, &digest);
+}
