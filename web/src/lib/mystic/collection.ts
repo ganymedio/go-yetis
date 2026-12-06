@@ -43,6 +43,12 @@ export function mysticImageSrc(imageUrl: string): string {
   return `/api/mystic-image?src=${encodeURIComponent(imageUrl)}`;
 }
 
+/** The collection publishes one PNG per Yeti on its Walrus Site. */
+export function mysticArtSrc(number: number): string {
+  const url = `https://mysticyetinft.wal.app/images/${number}.png`;
+  return `/api/mystic-image?src=${encodeURIComponent(url)}`;
+}
+
 export function clipUtf8(value: string, maxBytes: number): string {
   const bytes = new TextEncoder().encode(value);
   if (bytes.byteLength <= maxBytes) return value;

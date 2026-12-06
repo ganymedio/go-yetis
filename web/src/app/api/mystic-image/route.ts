@@ -1,4 +1,4 @@
-const ALLOWED_HOSTS = new Set(["walrus.tusky.io"]);
+const ALLOWED_HOSTS = new Set(["walrus.tusky.io", "mysticyetinft.wal.app"]);
 
 export async function GET(request: Request) {
   const src = new URL(request.url).searchParams.get("src");

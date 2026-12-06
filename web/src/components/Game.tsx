@@ -11,7 +11,7 @@ import { usePlayerLocation } from "../hooks/usePlayerLocation";
 import { usePreparedProof } from "../hooks/usePreparedProof";
 import { useSpawns } from "../hooks/useSpawns";
 import { useWakeLock } from "../hooks/useWakeLock";
-import { getDistanceMeters, formatFeet } from "../lib/geo/distance";
+import { getDistanceMeters, formatFeet, isRoughAccuracy } from "../lib/geo/distance";
 import { loadOwnedPhotos, type OwnedPhoto } from "../lib/sui/collection";
 import { contractConfigured, shortAddress, suiConfig } from "../lib/sui/config";
 import { useGameSession } from "../lib/sui/session";
@@ -74,7 +74,8 @@ export function Game() {
     [caughtIds, player, spawns],
   );
   const selected = nearby.find((spawn) => spawn.id === selectedId) ?? null;
-  const inRange = selected !== null && player !== null && selected.distance <= CATCH_RADIUS_METERS;
+  const roughLocation = isRoughAccuracy(location.accuracy);
+  const inRange = selected !== null && player !== null && !roughLocation && selected.distance <= CATCH_RADIUS_METERS;
   const proof = usePreparedProof(player, selected, inRange);
 
   useEffect(() => {
@@ -201,7 +202,10 @@ export function Game() {
           <YetiArt className="gate-yeti" cycle />
           <BrandWord />
           <h1>Location is required</h1>
-          <p>Yetis are at real places near you. The game starts after the browser shares your location.</p>
+          <p>
+            Yetis are at real places near you. The catch is 98 ft, so choose Precise when the phone asks.
+            Approximate is usually miles off and will not get you close enough.
+          </p>
           <p>
             The map loads tiles for the area around you, and the place search sends a rough box to
             OpenStreetMap. Those services see that area and your IP address. They do not receive a precise GPS point.
@@ -244,6 +248,12 @@ export function Game() {
         </header>
 
         {location.gpsError ? <p className="banner">{location.gpsError}</p> : null}
+        {roughLocation ? (
+          <p className="banner">
+            This location is too rough to walk up to a Yeti. Turn on Precise Location for this site.
+            Approximate is usually miles off, and the catch is 98 ft.
+          </p>
+        ) : null}
         {spawnError ? <p className="banner">{spawnError}</p> : null}
         {!contractConfigured() ? (
           <p className="banner">
@@ -307,6 +317,7 @@ export function Game() {
         txDigest={txDigest}
         photoName={photo ? "ready" : null}
         photoUrl={photoUrl}
+        roughLocation={roughLocation}
         onLook={() => void lookAtYeti()}
         onShare={() => void sharePhoto()}
         note={note}

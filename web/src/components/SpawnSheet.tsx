@@ -1,6 +1,6 @@
 "use client";
 
-import { yetiFaceSrc } from "./YetiArt";
+import { mysticArtSrc } from "../lib/mystic/collection";
 import { explorerTxUrl } from "../lib/sui/config";
 import { CATCH_RADIUS_METERS } from "../lib/zk/encode";
 import { formatFeet } from "../lib/geo/distance";
@@ -18,6 +18,7 @@ interface SpawnSheetProps {
   txDigest: string | null;
   photoName: string | null;
   photoUrl: string | null;
+  roughLocation: boolean;
   note: string | null;
   onSelect: (spawn: YetiSpawn) => void;
   onClose: () => void;
@@ -28,8 +29,7 @@ interface SpawnSheetProps {
 
 export function SpawnSheet(props: SpawnSheetProps) {
   const { selected } = props;
-  const ids = props.spawns.map((spawn) => spawn.id);
-  const inRange = selected !== null && selected.distance <= CATCH_RADIUS_METERS;
+  const inRange = selected !== null && !props.roughLocation && selected.distance <= CATCH_RADIUS_METERS;
   const busy = props.catchState === "photo" || props.catchState === "minting";
 
   const readyToMint = Boolean(props.photoName) && Boolean(selected?.detailsLoaded) && Boolean(selected?.mysticObjectId);
@@ -38,6 +38,7 @@ export function SpawnSheet(props: SpawnSheetProps) {
   else if (props.catchState === "caught") action = "Photo minted";
   else if (props.catchState === "photo") action = "Saving photo to Walrus…";
   else if (props.catchState === "minting") action = "Minting the photo…";
+  else if (props.roughLocation) action = "Location too rough";
   else if (!inRange) action = "Walk closer";
   else if (!props.photoName) action = "Take a photo";
   else if (!selected.detailsLoaded) action = "Loading this Yeti…";
@@ -48,13 +49,19 @@ export function SpawnSheet(props: SpawnSheetProps) {
       {selected ? (
         <div className="sheet-detail cabinet">
           <div className="cabinet-yeti">
-            <img className="yeti-still" src={yetiFaceSrc(selected.id, ids)} alt="" />
+            <img className="yeti-still" src={mysticArtSrc(selected.mysticNumber)} alt="" />
             <p className="pixel-name">[{selected.name}]</p>
             <p className="stat">RARITY: [{selected.rarity}]</p>
             <p className="stat">
-              DISTANCE: [{formatFeet(selected.distance)}]
+              {props.roughLocation ? "DISTANCE: [TOO ROUGH]" : `DISTANCE: [${formatFeet(selected.distance)}]`}
             </p>
-            <p className="stat">{inRange ? "STATUS: [IN RANGE]" : `STATUS: [NEED ${formatFeet(CATCH_RADIUS_METERS)}]`}</p>
+            <p className="stat">
+              {props.roughLocation
+                ? "STATUS: [NEED PRECISE]"
+                : inRange
+                  ? "STATUS: [IN RANGE]"
+                  : `STATUS: [NEED ${formatFeet(CATCH_RADIUS_METERS)}]`}
+            </p>
           </div>
           <div className="cabinet-panel">
           <div className="sheet-heading">
@@ -110,7 +117,11 @@ export function SpawnSheet(props: SpawnSheetProps) {
         </div>
       ) : (
         <p className="sheet-hint">
-          {props.loading ? "Looking for public places nearby…" : "Mystic Yetis nearby. Tap one, then walk to it."}
+          {props.loading
+            ? "Looking for public places nearby…"
+            : props.roughLocation
+              ? "This location is too rough to walk up to a Yeti. Turn on Precise Location for this site."
+              : "Mystic Yetis nearby. Tap one, then walk to it."}
         </p>
       )}
       <div className="spawn-row">
@@ -119,13 +130,13 @@ export function SpawnSheet(props: SpawnSheetProps) {
             key={spawn.id}
             type="button"
             className={`spawn-chip${spawn.id === selected?.id ? " is-selected" : ""}${
-              spawn.distance <= CATCH_RADIUS_METERS ? " in-range" : ""
+              !props.roughLocation && spawn.distance <= CATCH_RADIUS_METERS ? " in-range" : ""
             }`}
             onClick={() => props.onSelect(spawn)}
           >
-            <img src={yetiFaceSrc(spawn.id, ids)} alt="" />
+            <img src={mysticArtSrc(spawn.mysticNumber)} alt="" />
             <strong>{spawn.name}</strong>
-            <span>{formatFeet(spawn.distance)}</span>
+            {props.roughLocation ? null : <span>{formatFeet(spawn.distance)}</span>}
           </button>
         ))}
       </div>

@@ -15,6 +15,13 @@ export function getDistanceMeters(a: Coordinates, b: Coordinates): number {
   return earth * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
 }
 
+/** A precise fix is tens of meters. Approximate location is about 1–20 km. */
+export const ROUGH_ACCURACY_METERS = 500;
+
+export function isRoughAccuracy(accuracy: number | null): boolean {
+  return accuracy != null && accuracy > ROUGH_ACCURACY_METERS;
+}
+
 const FEET_PER_METER = 3.28084;
 
 export function formatFeet(meters: number): string {
