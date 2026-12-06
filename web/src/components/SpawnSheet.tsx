@@ -1,9 +1,9 @@
 "use client";
 
-import { mysticImageSrc } from "../lib/mystic/collection";
-import { YetiArt } from "./YetiArt";
+import { yetiFaceSrc } from "./YetiArt";
 import { explorerTxUrl } from "../lib/sui/config";
 import { CATCH_RADIUS_METERS } from "../lib/zk/encode";
+import { formatFeet } from "../lib/geo/distance";
 import type { YetiSpawn } from "../lib/spawns/types";
 import type { ProofStatus } from "../hooks/usePreparedProof";
 
@@ -28,6 +28,7 @@ interface SpawnSheetProps {
 
 export function SpawnSheet(props: SpawnSheetProps) {
   const { selected } = props;
+  const ids = props.spawns.map((spawn) => spawn.id);
   const inRange = selected !== null && selected.distance <= CATCH_RADIUS_METERS;
   const busy = props.catchState === "photo" || props.catchState === "minting";
 
@@ -47,24 +48,13 @@ export function SpawnSheet(props: SpawnSheetProps) {
       {selected ? (
         <div className="sheet-detail cabinet">
           <div className="cabinet-yeti">
-            {selected.imageUrl ? (
-              <img
-                className="yeti-still"
-                src={mysticImageSrc(selected.imageUrl)}
-                alt=""
-                onError={(event) => {
-                  event.currentTarget.src = "/yeti-faces/calm.png";
-                }}
-              />
-            ) : (
-              <YetiArt className="yeti-still" />
-            )}
+            <img className="yeti-still" src={yetiFaceSrc(selected.id, ids)} alt="" />
             <p className="pixel-name">[{selected.name}]</p>
             <p className="stat">RARITY: [{selected.rarity}]</p>
             <p className="stat">
-              DISTANCE: [{Math.round(selected.distance)} M]
+              DISTANCE: [{formatFeet(selected.distance)}]
             </p>
-            <p className="stat">{inRange ? "STATUS: [IN RANGE]" : `STATUS: [NEED ${CATCH_RADIUS_METERS} M]`}</p>
+            <p className="stat">{inRange ? "STATUS: [IN RANGE]" : `STATUS: [NEED ${formatFeet(CATCH_RADIUS_METERS)}]`}</p>
           </div>
           <div className="cabinet-panel">
           <div className="sheet-heading">
@@ -120,7 +110,7 @@ export function SpawnSheet(props: SpawnSheetProps) {
         </div>
       ) : (
         <p className="sheet-hint">
-          {props.loading ? "Looking for public places nearby…" : "Mystic Yetis nearby. Tap one, then walk into the ring."}
+          {props.loading ? "Looking for public places nearby…" : "Mystic Yetis nearby. Tap one, then walk to it."}
         </p>
       )}
       <div className="spawn-row">
@@ -133,15 +123,9 @@ export function SpawnSheet(props: SpawnSheetProps) {
             }`}
             onClick={() => props.onSelect(spawn)}
           >
-            <img
-              src={spawn.imageUrl ? mysticImageSrc(spawn.imageUrl) : "/yeti-faces/calm.png"}
-              alt=""
-              onError={(event) => {
-                event.currentTarget.src = "/yeti-faces/calm.png";
-              }}
-            />
+            <img src={yetiFaceSrc(spawn.id, ids)} alt="" />
             <strong>{spawn.name}</strong>
-            <span>{Math.round(spawn.distance)} m</span>
+            <span>{formatFeet(spawn.distance)}</span>
           </button>
         ))}
       </div>

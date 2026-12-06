@@ -1,6 +1,6 @@
-import type { Coordinates } from "../geo/distance";
+import { getDistanceMeters, type Coordinates } from "../geo/distance";
 import { mysticNumberFor, mysticObjectId } from "../mystic/collection";
-import type { PublicSpot, YetiSpawn } from "./types";
+import type { ParkArea, PublicSpot, YetiSpawn } from "./types";
 
 const OVERPASS_ENDPOINTS = [
   "https://overpass-api.de/api/interpreter",
@@ -9,12 +9,23 @@ const OVERPASS_ENDPOINTS = [
 
 const CACHE_MS = 24 * 60 * 60 * 1000;
 
+interface OsmPoint {
+  lat: number;
+  lon: number;
+}
+
 interface OsmElement {
+  type?: string;
+  id?: number;
   lat?: number;
   lon?: number;
-  center?: { lat: number; lon: number };
+  center?: OsmPoint;
   tags?: Record<string, string>;
+  geometry?: OsmPoint[];
+  members?: { role?: string; geometry?: OsmPoint[] }[];
 }
+
+const PARK_LEISURE = /^(park|playground|garden)$/;
 
 export interface SpotCache {
   get(key: string): string | null;
@@ -71,7 +82,8 @@ export function selectPublicSpawns(
     const spot = spots[spotIndex];
     const lat = Number(spot.lat.toFixed(6));
     const lon = Number(spot.lon.toFixed(6));
-    return placeMystic(lat, lon, hour, index, spot.label, true);
+    const spawn = placeMystic(lat, lon, hour, index, spot.label, true);
+    return spot.parkOsmId === undefined ? spawn : { ...spawn, parkOsmId: spot.parkOsmId };
   });
 }
 
@@ -113,17 +125,99 @@ function placeMystic(
   };
 }
 
+function samePoint(a: [number, number], b: [number, number]): boolean {
+  return Math.abs(a[0] - b[0]) < 1e-6 && Math.abs(a[1] - b[1]) < 1e-6;
+}
+
+function toRing(points: OsmPoint[]): [number, number][] {
+  return points.map((point) => [point.lon, point.lat]);
+}
+
+/** Join split OpenStreetMap way pieces that share an endpoint into closed outlines. */
+export function chainLines(lines: [number, number][][]): [number, number][][] {
+  const pending = lines.filter((line) => line.length >= 2).map((line) => line.slice());
+  const rings: [number, number][][] = [];
+  while (pending.length > 0) {
+    const current = pending.pop();
+    if (!current) break;
+    let joined = true;
+    while (joined) {
+      joined = false;
+      for (let index = 0; index < pending.length; index += 1) {
+        const line = pending[index];
+        const start = current[0];
+        const end = current[current.length - 1];
+        const lineStart = line[0];
+        const lineEnd = line[line.length - 1];
+        if (samePoint(end, lineStart)) current.push(...line.slice(1));
+        else if (samePoint(end, lineEnd)) current.push(...line.slice(0, -1).reverse());
+        else if (samePoint(start, lineEnd)) current.unshift(...line.slice(0, -1));
+        else if (samePoint(start, lineStart)) current.unshift(...line.slice(1).reverse());
+        else continue;
+        pending.splice(index, 1);
+        joined = true;
+        break;
+      }
+    }
+    if (current.length >= 4) rings.push(current);
+  }
+  return rings;
+}
+
+export function pointInRing(lon: number, lat: number, ring: [number, number][]): boolean {
+  let inside = false;
+  for (let index = 0, previous = ring.length - 1; index < ring.length; previous = index, index += 1) {
+    const [xi, yi] = ring[index];
+    const [xj, yj] = ring[previous];
+    const crosses = yi > lat !== yj > lat && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi;
+    if (crosses) inside = !inside;
+  }
+  return inside;
+}
+
+export function pointInRings(lon: number, lat: number, rings: [number, number][][]): boolean {
+  const hits = rings.filter((ring) => pointInRing(lon, lat, ring)).length;
+  return hits % 2 === 1;
+}
+
+export function parksWithYetis(
+  spawns: Pick<YetiSpawn, "lat" | "lon" | "parkOsmId">[],
+  parks: ParkArea[],
+): ParkArea[] {
+  return parks.filter((park) =>
+    spawns.some(
+      (spawn) => spawn.parkOsmId === park.osmId || pointInRings(spawn.lon, spawn.lat, park.rings),
+    ),
+  );
+}
+
+function parkRings(element: OsmElement): [number, number][][] {
+  if (!element.tags?.leisure || !PARK_LEISURE.test(element.tags.leisure)) return [];
+  if (element.geometry && element.geometry.length >= 4) return [toRing(element.geometry)];
+  const lines = (element.members ?? [])
+    .map((member) => (member.geometry ? toRing(member.geometry) : []))
+    .filter((line) => line.length >= 2);
+  return chainLines(lines);
+}
+
+export interface OsmArea {
+  spots: PublicSpot[];
+  parks: ParkArea[];
+}
+
 export async function fetchPublicOsmSpots(
   tileLat: number,
   tileLon: number,
   cache: SpotCache = browserCache(),
   fetchImpl: typeof fetch = fetch,
-): Promise<PublicSpot[]> {
-  const cacheKey = `goyetis_osm_${tileLat.toFixed(2)}_${tileLon.toFixed(2)}`;
+): Promise<OsmArea> {
+  const cacheKey = `goyetis_osm_v2_${tileLat.toFixed(2)}_${tileLon.toFixed(2)}`;
   const cached = cache.get(cacheKey);
   if (cached) {
-    const parsed = JSON.parse(cached) as { timestamp: number; spots: PublicSpot[] };
-    if (Date.now() - parsed.timestamp < CACHE_MS) return parsed.spots;
+    const parsed = JSON.parse(cached) as { timestamp: number; spots: PublicSpot[]; parks?: ParkArea[] };
+    if (Date.now() - parsed.timestamp < CACHE_MS) {
+      return { spots: parsed.spots, parks: parsed.parks ?? [] };
+    }
   }
 
   const south = (tileLat - 0.005).toFixed(4);
@@ -132,7 +226,7 @@ export async function fetchPublicOsmSpots(
   const east = (tileLon + 0.005).toFixed(4);
   const bbox = `${south},${west},${north},${east}`;
   const query = `
-    [out:json][timeout:12];
+    [out:json][timeout:8];
     (
       node["leisure"~"park|playground|garden"]["access"!~"private|no"](${bbox});
       way["leisure"~"park|playground|garden"]["access"!~"private|no"](${bbox});
@@ -141,6 +235,8 @@ export async function fetchPublicOsmSpots(
       way["highway"~"footway|pedestrian|cycleway"]["access"!~"private|no"](${bbox});
     );
     out center 40;
+    way["leisure"~"park|playground|garden"]["access"!~"private|no"](${bbox});
+    out geom;
   `;
 
   for (const endpoint of OVERPASS_ENDPOINTS) {
@@ -149,44 +245,221 @@ export async function fetchPublicOsmSpots(
         method: "POST",
         body: `data=${encodeURIComponent(query)}`,
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        signal: AbortSignal.timeout(8000),
       });
       if (!response.ok) continue;
       const json = (await response.json()) as { elements?: OsmElement[] };
-      const spots = (json.elements ?? [])
+      const elements = json.elements ?? [];
+      const spots = elements
         .map((element): PublicSpot | null => {
           const lat = element.lat ?? element.center?.lat;
           const lon = element.lon ?? element.center?.lon;
           if (lat === undefined || lon === undefined) return null;
-          const label =
-            element.tags?.name ||
-            element.tags?.leisure ||
-            element.tags?.amenity ||
-            element.tags?.tourism ||
-            "Public walkway";
-          return { lat, lon, label };
+          const leisure = element.tags?.leisure;
+          const isPark = leisure !== undefined && PARK_LEISURE.test(leisure);
+          const label = element.tags?.name || leisure || element.tags?.amenity || element.tags?.tourism || "Public walkway";
+          return {
+            lat,
+            lon,
+            label,
+            osmId: element.id,
+            parkOsmId: isPark ? element.id : undefined,
+          };
         })
         .filter((spot): spot is PublicSpot => spot !== null);
+      const parks = elements
+        .map((element): ParkArea | null => {
+          if (element.id === undefined) return null;
+          const rings = parkRings(element).filter((ring) => ring.length >= 4);
+          if (rings.length === 0) return null;
+          return { osmId: element.id, rings };
+        })
+        .filter((park): park is ParkArea => park !== null);
 
       if (spots.length > 0) {
-        cache.set(cacheKey, JSON.stringify({ timestamp: Date.now(), spots }));
-        return spots;
+        try {
+          cache.set(cacheKey, JSON.stringify({ timestamp: Date.now(), spots, parks }));
+        } catch {
+          // A full park outline can exceed the browser's storage quota. The map still draws it this session.
+        }
+        return { spots, parks };
       }
     } catch {
       // Try the next Overpass mirror.
     }
   }
-  return [];
+  return { spots: [], parks: [] };
 }
 
 export async function getHourlyPublicYetis(
   player: Coordinates,
   now = Date.now(),
   cache?: SpotCache,
-): Promise<YetiSpawn[]> {
+): Promise<{ spawns: YetiSpawn[]; parks: ParkArea[] }> {
   const tileLat = Math.round(player.lat * 100) / 100;
   const tileLon = Math.round(player.lon * 100) / 100;
   const hour = hourBucket(now);
-  const spots = await fetchPublicOsmSpots(tileLat, tileLon, cache);
-  if (spots.length >= 3) return selectPublicSpawns(spots, tileLat, tileLon, hour);
-  return fallbackSpawns(player, hour);
+  const { spots, parks } = await fetchPublicOsmSpots(tileLat, tileLon, cache);
+  if (spots.length >= 3) {
+    const spawns = ensureNearbyYeti(
+      selectPublicSpawns(spots, tileLat, tileLon, hour),
+      spots,
+      parks,
+      player,
+      hour,
+    );
+    return { spawns, parks: parksWithYetis(spawns, parks) };
+  }
+  const spawns = ensureNearbyYeti(fallbackSpawns(player, hour), spots, parks, player, hour);
+  return { spawns, parks: parksWithYetis(spawns, parks) };
+}
+
+const NEARBY_METERS = 400;
+const PARK_REACH_METERS = 800;
+
+function closestPointOnRing(player: Coordinates, ring: [number, number][]): Coordinates {
+  const metersPerLat = 111_320;
+  const metersPerLon = Math.max(1, 111_320 * Math.cos((player.lat * Math.PI) / 180));
+  const px = player.lon * metersPerLon;
+  const py = player.lat * metersPerLat;
+  let best = Number.POSITIVE_INFINITY;
+  let bestPoint = { lon: ring[0][0], lat: ring[0][1] };
+  for (let index = 0; index < ring.length - 1; index += 1) {
+    const ax = ring[index][0] * metersPerLon;
+    const ay = ring[index][1] * metersPerLat;
+    const bx = ring[index + 1][0] * metersPerLon;
+    const by = ring[index + 1][1] * metersPerLat;
+    const dx = bx - ax;
+    const dy = by - ay;
+    const length = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / length));
+    const x = ax + t * dx;
+    const y = ay + t * dy;
+    const distance = (x - px) ** 2 + (y - py) ** 2;
+    if (distance < best) {
+      best = distance;
+      bestPoint = { lon: x / metersPerLon, lat: y / metersPerLat };
+    }
+  }
+  return bestPoint;
+}
+
+function distanceToPark(player: Coordinates, park: ParkArea): number {
+  if (pointInRings(player.lon, player.lat, park.rings)) return 0;
+  return Math.min(
+    ...park.rings.map((ring) => getDistanceMeters(player, closestPointOnRing(player, ring))),
+  );
+}
+
+function stepToward(from: Coordinates, to: Coordinates, meters: number): Coordinates {
+  const distance = getDistanceMeters(from, to);
+  if (distance < 1) return { ...to };
+  const t = Math.min(1, meters / distance);
+  return {
+    lat: from.lat + (to.lat - from.lat) * t,
+    lon: from.lon + (to.lon - from.lon) * t,
+  };
+}
+
+function pointOnNearSide(player: Coordinates, park: ParkArea): Coordinates {
+  const ring = park.rings.reduce((largest, next) => (next.length > largest.length ? next : largest));
+  const centroid = ring.reduce(
+    (sum, [lon, lat]) => ({ lon: sum.lon + lon / ring.length, lat: sum.lat + lat / ring.length }),
+    { lon: 0, lat: 0 },
+  );
+  if (pointInRings(player.lon, player.lat, park.rings)) {
+    const towardEdge = stepToward(player, closestPointOnRing(player, ring), 80);
+    if (pointInRings(towardEdge.lon, towardEdge.lat, park.rings)) return towardEdge;
+  }
+  const boundary = closestPointOnRing(player, ring);
+  for (const meters of [60, 100, 160, 240]) {
+    const candidate = stepToward(boundary, centroid, meters);
+    if (pointInRings(candidate.lon, candidate.lat, park.rings)) return candidate;
+  }
+  if (pointInRings(centroid.lon, centroid.lat, park.rings)) return centroid;
+  return { lon: ring[0][0], lat: ring[0][1] };
+}
+
+function withSpawn(
+  spawns: YetiSpawn[],
+  extra: YetiSpawn,
+  player: Coordinates,
+  park: ParkArea | null,
+): YetiSpawn[] {
+  if (spawns.some((spawn) => getDistanceMeters(spawn, extra) < 40)) return spawns;
+  const next = [...spawns, extra];
+  while (next.length > 5) {
+    let farthest = -1;
+    for (let index = 0; index < next.length; index += 1) {
+      if (next[index] === extra) continue;
+      if (park && pointInRings(next[index].lon, next[index].lat, park.rings)) continue;
+      if (farthest < 0 || getDistanceMeters(next[index], player) > getDistanceMeters(next[farthest], player)) {
+        farthest = index;
+      }
+    }
+    if (farthest < 0) break;
+    next.splice(farthest, 1);
+  }
+  return next;
+}
+
+/** One to three Yetis can share a park. The hour picks how many, and there is always at least one. */
+export function yetisForPark(hour: number, parkId: number, places: number): number {
+  if (places <= 1) return 1;
+  const roll = seededRandom(hour * 13 + parkId);
+  return 1 + Math.floor(roll * Math.min(3, places));
+}
+
+/** Keep the hourly set, and make sure the nearest park has its Yetis for this hour. */
+export function ensureNearbyYeti(
+  spawns: YetiSpawn[],
+  spots: PublicSpot[],
+  parks: ParkArea[],
+  player: Coordinates,
+  hour: number,
+): YetiSpawn[] {
+  let next = spawns;
+  const park = parks.reduce<ParkArea | null>((nearest, candidate) => {
+    if (!nearest) return candidate;
+    return distanceToPark(player, candidate) < distanceToPark(player, nearest) ? candidate : nearest;
+  }, null);
+
+  if (park && distanceToPark(player, park) <= PARK_REACH_METERS) {
+    const insideSpots = spots
+      .filter((spot) => pointInRings(spot.lon, spot.lat, park.rings))
+      .sort((a, b) => getDistanceMeters(player, a) - getDistanceMeters(player, b));
+    const nearSide = pointOnNearSide(player, park);
+    const candidates = [...insideSpots];
+    if (candidates.every((spot) => getDistanceMeters(spot, nearSide) >= 40)) {
+      const label = spots.find((spot) => spot.osmId === park.osmId)?.label || "Park";
+      candidates.unshift({ lat: nearSide.lat, lon: nearSide.lon, label });
+    }
+    const minCount = yetisForPark(hour, park.osmId, Math.max(candidates.length, 1));
+    for (const candidate of candidates) {
+      const inPark = next.filter((spawn) => pointInRings(spawn.lon, spawn.lat, park.rings)).length;
+      if (inPark >= minCount) break;
+      if (next.some((spawn) => getDistanceMeters(spawn, candidate) < 40)) continue;
+      const lat = Number(candidate.lat.toFixed(6));
+      const lon = Number(candidate.lon.toFixed(6));
+      const spawn = {
+        ...placeMystic(lat, lon, hour, next.length + 20, candidate.label, true),
+        parkOsmId: park.osmId,
+      };
+      next = withSpawn(next, spawn, player, park);
+    }
+  }
+
+  if (next.every((spawn) => getDistanceMeters(player, spawn) > NEARBY_METERS)) {
+    const spot = spots.reduce<PublicSpot | null>((nearest, candidate) => {
+      if (!nearest) return candidate;
+      return getDistanceMeters(player, candidate) < getDistanceMeters(player, nearest) ? candidate : nearest;
+    }, null);
+    const extra = spot
+      ? placeMystic(Number(spot.lat.toFixed(6)), Number(spot.lon.toFixed(6)), hour, next.length + 20, spot.label, true)
+      : fallbackSpawns(player, hour)[0];
+    const tagged = spot?.parkOsmId === undefined ? extra : { ...extra, parkOsmId: spot.parkOsmId };
+    next = withSpawn(next, tagged, player, park);
+  }
+
+  return next;
 }

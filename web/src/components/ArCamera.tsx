@@ -9,7 +9,7 @@ import {
   projectYeti,
   wrapDegrees,
 } from "../lib/ar/project";
-import type { Coordinates } from "../lib/geo/distance";
+import { formatFeet, type Coordinates } from "../lib/geo/distance";
 import type { YetiSpawn } from "../lib/spawns/types";
 
 interface ArCameraProps {
@@ -131,7 +131,7 @@ export function ArCamera({ stream, player, spawn, onCapture, onClose }: ArCamera
       const art = artRef.current;
       if (art) drawYetiImage(context, art, placed.centerX, placed.footY, yetiHeight);
       else drawYeti(context, placed.centerX, placed.footY, yetiHeight, spawnRef.current.rarity);
-      show(`${spawnRef.current.name} · ${Math.round(placed.distanceM)} m`, true);
+      show(`${spawnRef.current.name} · ${formatFeet(placed.distanceM)}`, true);
     };
     frame = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frame);

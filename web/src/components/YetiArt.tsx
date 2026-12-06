@@ -3,18 +3,18 @@
 import { useEffect, useState } from "react";
 
 const EXPRESSIONS = [
-  "calm",
-  "happy",
   "laugh",
-  "wink",
-  "smirk",
+  "angry",
   "surprised",
+  "wink",
+  "sad",
+  "sleepy",
   "excited",
   "confused",
   "worried",
-  "sad",
-  "sleepy",
-  "angry",
+  "smirk",
+  "happy",
+  "calm",
 ] as const;
 
 function faceSrc(name: string) {
@@ -48,6 +48,16 @@ export function YetiArt({ className, cycle = false }: { className?: string; cycl
   return <img className={className} src={faceSrc(name)} alt="Yeti" />;
 }
 
-export function yetiMarkerMarkup(): string {
-  return `<img src="${faceSrc("calm")}" alt="" />`;
+export function expressionForIds(id: number, ids: readonly number[]): (typeof EXPRESSIONS)[number] {
+  const unique = [...new Set(ids)].sort((a, b) => a - b);
+  const rank = unique.indexOf(id);
+  return EXPRESSIONS[(rank < 0 ? 0 : rank) % EXPRESSIONS.length];
+}
+
+export function yetiFaceSrc(id: number, ids: readonly number[]): string {
+  return faceSrc(expressionForIds(id, ids));
+}
+
+export function yetiMarkerMarkup(id: number, ids: readonly number[]): string {
+  return `<img src="${yetiFaceSrc(id, ids)}" alt="" />`;
 }

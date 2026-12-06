@@ -11,7 +11,7 @@ import { usePlayerLocation } from "../hooks/usePlayerLocation";
 import { usePreparedProof } from "../hooks/usePreparedProof";
 import { useSpawns } from "../hooks/useSpawns";
 import { useWakeLock } from "../hooks/useWakeLock";
-import { getDistanceMeters } from "../lib/geo/distance";
+import { getDistanceMeters, formatFeet } from "../lib/geo/distance";
 import { loadOwnedPhotos, type OwnedPhoto } from "../lib/sui/collection";
 import { contractConfigured, shortAddress, suiConfig } from "../lib/sui/config";
 import { useGameSession } from "../lib/sui/session";
@@ -26,7 +26,7 @@ type CatchState = "idle" | "photo" | "minting" | "caught";
 export function Game() {
   const location = usePlayerLocation();
   const player = location.coords;
-  const { spawns, loading, error: spawnError } = useSpawns(player);
+  const { spawns, parks, loading, error: spawnError } = useSpawns(player);
   const session = useGameSession();
   const wallets = useWallets();
   const { mutate: connect } = useConnectWallet();
@@ -225,7 +225,7 @@ export function Game() {
               <BrandWord />
               <p className="sub">
                 {player && location.accuracy
-                  ? `GPS ±${Math.round(location.accuracy)} m`
+                  ? `GPS ±${formatFeet(location.accuracy)}`
                   : "Finding you"}
               </p>
             </div>
@@ -283,6 +283,7 @@ export function Game() {
         <MapCanvas
           player={player}
           spawns={nearby}
+          parks={parks}
           selectedId={selectedId}
           following={location.following}
           onSelect={selectSpawn}

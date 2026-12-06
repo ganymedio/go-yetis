@@ -101,6 +101,7 @@ export async function loadMysticYetis(
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ query }),
+    signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) throw new Error("Sui mainnet did not return the Mystic Yetis.");
   const body = (await response.json()) as {

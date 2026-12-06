@@ -14,10 +14,20 @@ export interface YetiSpawn {
   lon: number;
   placeLabel: string;
   isPublicVerified: boolean;
+  /** OpenStreetMap id when this Yeti was placed on a park, playground, or garden. */
+  parkOsmId?: number;
 }
 
 export interface PublicSpot {
   lat: number;
   lon: number;
   label: string;
+  osmId?: number;
+  parkOsmId?: number;
+}
+
+/** Lon/lat rings. A point is inside when it sits in an odd number of rings, so holes stay open. */
+export interface ParkArea {
+  osmId: number;
+  rings: [number, number][][];
 }
