@@ -19,6 +19,7 @@ import { buildCatchTransaction } from "../lib/sui/transactions";
 import { uploadCleanSnapshot } from "../lib/walrus/snapshot";
 import { CATCH_RADIUS_METERS } from "../lib/zk/encode";
 import { preloadProver } from "../lib/zk/prover";
+import { TEST_YETI_AT_PLAYER } from "../lib/spawns/testMode";
 import type { YetiSpawn } from "../lib/spawns/types";
 
 type CatchState = "idle" | "photo" | "minting" | "caught";
@@ -36,7 +37,7 @@ export function Game() {
   const [caughtIds, setCaughtIds] = useState<number[]>([]);
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
-  const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const [catchState, setCatchState] = useState<CatchState>("idle");
   const [catchError, setCatchError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -101,7 +102,7 @@ export function Game() {
     setNote(null);
     setTxDigest(null);
     setPhoto(null);
-    setCameraStream(null);
+    setCameraOpen(false);
     location.setFollowing(false);
   }
 
@@ -121,15 +122,7 @@ export function Game() {
       setCatchError("This browser has no camera.");
       return;
     }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: { facingMode: { ideal: "environment" } },
-      });
-      setCameraStream(stream);
-    } catch {
-      setCatchError("The camera permission is needed to see the Yeti at its spot.");
-    }
+    setCameraOpen(true);
   }
 
   function openInSlush() {
@@ -247,6 +240,9 @@ export function Game() {
           </div>
         </header>
 
+        {TEST_YETI_AT_PLAYER ? (
+          <p className="banner">Test mode. One Yeti is on your location. Turn this off in testMode.ts.</p>
+        ) : null}
         {location.gpsError ? <p className="banner">{location.gpsError}</p> : null}
         {roughLocation ? (
           <p className="banner">
@@ -326,16 +322,19 @@ export function Game() {
         onCatch={() => void catchYeti()}
       />
 
-      {cameraStream && selected && player ? (
+      {cameraOpen && selected && player ? (
         <ArCamera
-          stream={cameraStream}
           player={player}
           spawn={selected}
           onCapture={(blob) => {
             setPhoto(blob);
-            setCameraStream(null);
+            setCameraOpen(false);
           }}
-          onClose={() => setCameraStream(null)}
+          onError={(message) => {
+            setCatchError(message);
+            setCameraOpen(false);
+          }}
+          onClose={() => setCameraOpen(false)}
         />
       ) : null}
 

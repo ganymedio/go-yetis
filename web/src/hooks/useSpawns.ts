@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import type { Coordinates } from "../lib/geo/distance";
 import { loadMysticYetis } from "../lib/mystic/collection";
-import { getHourlyPublicYetis, hourBucket } from "../lib/spawns/publicSpawner";
+import { getHourlyPublicYetis, hourBucket, spawnAtPlayer } from "../lib/spawns/publicSpawner";
+import { TEST_YETI_AT_PLAYER } from "../lib/spawns/testMode";
 import type { ParkArea, YetiSpawn } from "../lib/spawns/types";
 
 export function useSpawns(player: Coordinates | null) {
@@ -22,6 +23,37 @@ export function useSpawns(player: Coordinates | null) {
     }
     let cancelled = false;
     setLoading(true);
+    if (TEST_YETI_AT_PLAYER) {
+      const next = [spawnAtPlayer(player)];
+      setSpawns(next);
+      setParks([]);
+      setLoading(false);
+      void loadMysticYetis(next.map((spawn) => spawn.mysticNumber))
+        .then((records) => {
+          if (cancelled) return;
+          setSpawns(
+            next.map((spawn) => {
+              const record = records.get(spawn.mysticNumber);
+              if (!record) return spawn;
+              return {
+                ...spawn,
+                name: record.name,
+                character: record.character,
+                rarity: record.rarity,
+                imageUrl: record.imageUrl,
+                mysticObjectId: record.objectId,
+                detailsLoaded: true,
+              };
+            }),
+          );
+        })
+        .catch((err: unknown) => {
+          if (!cancelled) setError(err instanceof Error ? err.message : "Could not load the Mystic Yetis");
+        });
+      return () => {
+        cancelled = true;
+      };
+    }
     getHourlyPublicYetis(player)
       .then(async ({ spawns: next, parks: nextParks }) => {
         if (cancelled) return;

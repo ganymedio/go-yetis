@@ -84,7 +84,9 @@ template YetiProximity() {
     signal dLon <== playerLon - spawnLon;
     signal dx <== dLon * cosLatScaled;
     signal dy <== dLat * 1000;
-    signal distSq <== dx * dx + dy * dy;
+    signal dxSq <== dx * dx;
+    signal dySq <== dy * dy;
+    signal distSq <== dxSq + dySq;
 
     component inRange = LessEqThan(64);
     inRange.in[0] <== distSq;

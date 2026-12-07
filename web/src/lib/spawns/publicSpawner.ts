@@ -100,6 +100,10 @@ export function fallbackSpawns(player: Coordinates, hour: number): YetiSpawn[] {
   });
 }
 
+export function spawnAtPlayer(player: Coordinates, hour = hourBucket()): YetiSpawn {
+  return placeMystic(player.lat, player.lon, hour, 0, "Test mode", true);
+}
+
 function placeMystic(
   lat: number,
   lon: number,

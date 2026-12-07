@@ -23,7 +23,7 @@ fun accepts_a_nullifier_and_nothing_else() {
     assert!(nullifier[31] == 31);
 }
 
-#[test, expected_failure(abort_code = go_yetis::EInvalidPublicInputsLength)]
+#[test, expected_failure(abort_code = 2)]
 fun rejects_a_proof_that_still_carries_coordinates() {
     let mut bytes = nullifier_only();
     let mut i = 0;
@@ -34,7 +34,7 @@ fun rejects_a_proof_that_still_carries_coordinates() {
     go_yetis::parse_public_inputs(&bytes);
 }
 
-#[test, expected_failure(abort_code = go_yetis::EInvalidPublicInputsLength)]
+#[test, expected_failure(abort_code = 2)]
 fun rejects_a_short_public_input() {
     let bytes = vector[0u8];
     go_yetis::parse_public_inputs(&bytes);
@@ -68,7 +68,7 @@ fun metadata_accepts_the_mystic_tiers() {
     );
 }
 
-#[test, expected_failure(abort_code = go_yetis::EInvalidWalrusBlob)]
+#[test, expected_failure(abort_code = 8)]
 fun rejects_a_photo_with_no_blob() {
     go_yetis::validate_metadata(
         &string::utf8(b"Mystic Yeti #1"),
@@ -78,7 +78,7 @@ fun rejects_a_photo_with_no_blob() {
     );
 }
 
-#[test, expected_failure(abort_code = go_yetis::EInvalidRarity)]
+#[test, expected_failure(abort_code = 6)]
 fun rejects_an_unknown_rarity() {
     go_yetis::validate_metadata(
         &string::utf8(b"Mystic Yeti #1"),
@@ -88,7 +88,7 @@ fun rejects_an_unknown_rarity() {
     );
 }
 
-#[test, expected_failure(abort_code = go_yetis::EInvalidName)]
+#[test, expected_failure(abort_code = 7)]
 fun rejects_an_empty_name() {
     go_yetis::validate_metadata(
         &string::utf8(b""),
@@ -125,7 +125,7 @@ fun a_clean_photo_passes_the_mint_scan() {
     go_yetis::assert_clean_committed(bytes, &digest);
 }
 
-#[test, expected_failure(abort_code = go_yetis::EExifPresent)]
+#[test, expected_failure(abort_code = 12)]
 fun the_mint_scan_rejects_exif() {
     let bytes = vector[
         0xff, 0xd8, 0xff, 0xe1, 0x00, 0x08, 0x45, 0x78, 0x69, 0x66, 0x00, 0x00, 0xff, 0xd9,

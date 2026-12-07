@@ -27,15 +27,15 @@ const MAX_CHARACTER_BYTES: u64 = 64;
 const MAX_BLOB_BYTES: u64 = 128;
 const MYSTIC_SUPPLY: u64 = 5555;
 
-public const EInvalidZKProof: u64 = 0;
-public const EProofAlreadyUsed: u64 = 1;
-public const EInvalidPublicInputsLength: u64 = 2;
-public const EInvalidRarity: u64 = 6;
-public const EInvalidName: u64 = 7;
-public const EInvalidWalrusBlob: u64 = 8;
-public const EInvalidMysticNumber: u64 = 10;
-public const EInvalidJpegDigest: u64 = 11;
-public const EExifPresent: u64 = 12;
+const EInvalidZKProof: u64 = 0;
+const EProofAlreadyUsed: u64 = 1;
+const EInvalidPublicInputsLength: u64 = 2;
+const EInvalidRarity: u64 = 6;
+const EInvalidName: u64 = 7;
+const EInvalidWalrusBlob: u64 = 8;
+const EInvalidMysticNumber: u64 = 10;
+const EInvalidJpegDigest: u64 = 11;
+const EExifPresent: u64 = 12;
 
 public struct AdminCap has key {
     id: UID,
@@ -187,22 +187,22 @@ public fun jpeg_digest(bytes: &vector<u8>): vector<u8> {
 /// The scan stops at the image data. exifaway dry-runs this on Sui for free.
 public fun jpeg_has_app1(bytes: &vector<u8>): bool {
     let len = bytes.length();
-    if (len < 4 || *bytes[0] != 0xff || *bytes[1] != 0xd8) {
+    if (len < 4 || bytes[0] != 0xff || bytes[1] != 0xd8) {
         return false
     };
     let mut offset = 2;
     while (offset + 3 < len) {
-        if (*bytes[offset] != 0xff) {
+        if (bytes[offset] != 0xff) {
             return false
         };
-        let marker = *bytes[offset + 1];
+        let marker = bytes[offset + 1];
         if (marker == 0xd9 || marker == 0xda) {
             return false
         };
         if (marker == 0xe1) {
             return true
         };
-        let length = ((*bytes[offset + 2] as u64) << 8) + (*bytes[offset + 3] as u64);
+        let length = ((bytes[offset + 2] as u64) << 8) + (bytes[offset + 3] as u64);
         if (length < 2 || offset + 2 + length > len) {
             return false
         };
@@ -233,7 +233,7 @@ fun copy_bytes(bytes: &vector<u8>, start: u64, len: u64): vector<u8> {
     let mut out = vector[];
     let mut i = 0;
     while (i < len) {
-        out.push_back(*bytes[start + i]);
+        out.push_back(bytes[start + i]);
         i = i + 1;
     };
     out
@@ -245,7 +245,7 @@ fun bytes_eq(left: &vector<u8>, right: &vector<u8>): bool {
     };
     let mut i = 0;
     while (i < left.length()) {
-        if (*left[i] != *right[i]) {
+        if (left[i] != right[i]) {
             return false
         };
         i = i + 1;
