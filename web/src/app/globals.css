@@ -184,9 +184,9 @@ a { color: var(--ice); }
   font-size: clamp(13px, 3.6vw, 16px);
   letter-spacing: 0.02em;
 }
-.chip { width: 100%; min-width: 0; }
+.chip { width: 100%; min-width: 0; box-sizing: border-box; padding-inline: 18px; text-align: center; }
 .chip.is-on { border-color: var(--gold); color: var(--gold); }
-.text-button { background: transparent; width: auto; }
+.text-button { background: transparent; width: auto; box-sizing: border-box; }
 
 .banner, .wallet-panel {
   margin: 0;
@@ -267,15 +267,22 @@ a { color: var(--ice); }
   border: 3px solid var(--line);
   background: #121a30;
 }
-.photo-preview { width: 100%; max-height: 220px; object-fit: cover; border-radius: 12px; }
+.photo-frame {
+  max-height: min(42dvh, 360px);
+  overflow: auto;
+  border-radius: 12px;
+  overscroll-behavior: contain;
+}
+.photo-preview { width: 100%; height: auto; display: block; border-radius: 12px; }
 .distance { margin: 0; font-variant-numeric: tabular-nums; }
 .status.ready { color: #b6f3c8; }
 .error { margin: 0; color: var(--danger); font-size: 11px; }
-.look { justify-self: start; padding-left: 0; }
+.look { justify-self: start; padding-inline: 4px; }
 .ar-camera {
   position: absolute;
   z-index: 6;
   inset: 0;
+  overflow: hidden;
   background: #000;
   display: grid;
 }
@@ -307,6 +314,64 @@ a { color: var(--ice); }
   background: rgba(8, 18, 28, 0.88);
 }
 .ar-actions { display: flex; justify-content: space-between; gap: 8px; }
+.ar-filter-toggle {
+  justify-self: start;
+  height: 22px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 6px;
+  background: transparent;
+  color: #fff;
+  font-family: "Silkscreen", "Courier New", monospace;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.ar-filters {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.ar-filters > span {
+  flex: none;
+  width: 64px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ice);
+}
+.ar-filter-row {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ar-filter-row::-webkit-scrollbar { display: none; }
+.ar-filter {
+  flex: none;
+  height: 22px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 6px;
+  background: transparent;
+}
+.ar-filter span {
+  display: block;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, #c4a574, #6f8f6a 55%, #8ec8e8);
+  color: #fff;
+  font-size: 10px;
+  line-height: 20px;
+  text-shadow: 0 1px 2px #000;
+}
+.ar-filter.is-on {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 1px var(--gold);
+}
 .ar-bar p { margin: 0; font-size: 12px; }
 .catch, .caught {
   display: block;

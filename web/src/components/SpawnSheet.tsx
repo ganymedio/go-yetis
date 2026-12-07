@@ -86,12 +86,16 @@ export function SpawnSheet(props: SpawnSheetProps) {
           </button>
           {props.photoName ? (
             <>
-              {props.photoUrl ? <img className="photo-preview" src={props.photoUrl} alt="The photo to mint" /> : null}
+              {props.photoUrl ? (
+                <div className="photo-frame">
+                  <img className="photo-preview" src={props.photoUrl} alt="The photo to mint" />
+                </div>
+              ) : null}
               <p className="status">
                 This picture will be public on Walrus. It can show the place and the people in it.
               </p>
-              <button type="button" className="text-button look" onClick={props.onShare}>
-                Share photo
+              <button type="button" className="chip" onClick={props.onShare}>
+                Share Photo
               </button>
             </>
           ) : null}
