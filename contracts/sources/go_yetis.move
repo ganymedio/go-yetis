@@ -268,12 +268,17 @@ public fun create_display(
         internal::permit<YetiPhoto>(),
         ctx,
     );
-    display_registry::set(&mut display, &cap, string::utf8(b"name"), string::utf8(b"{name}"));
+    display_registry::set(
+        &mut display,
+        &cap,
+        string::utf8(b"name"),
+        string::utf8(b"Photo with {name}"),
+    );
     display_registry::set(
         &mut display,
         &cap,
         string::utf8(b"description"),
-        string::utf8(b"{character}. {rarity}. Photograph of Mystic Yeti #{mystic_number}."),
+        string::utf8(b"Photograph of Mystic Yeti #{mystic_number}."),
     );
     display_registry::set(&mut display, &cap, string::utf8(b"image_url"), image_url);
     display_registry::set(&mut display, &cap, string::utf8(b"thumbnail_url"), image_url);
