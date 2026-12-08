@@ -3,6 +3,7 @@
 import { useConnectWallet, useDisconnectWallet, useWallets } from "@mysten/dapp-kit";
 import { useEffect, useMemo, useState } from "react";
 import { CollectionDrawer } from "./CollectionDrawer";
+import { ErrorNote } from "./ErrorNote";
 import { BrandWord, YetiArt } from "./YetiArt";
 import { ArCamera } from "./ArCamera";
 import { MapCanvas } from "./MapCanvas";
@@ -37,15 +38,18 @@ export function Game() {
   const [caughtIds, setCaughtIds] = useState<number[]>([]);
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [photoBlobId, setPhotoBlobId] = useState<string | null>(null);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [catchState, setCatchState] = useState<CatchState>("idle");
   const [catchError, setCatchError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [txDigest, setTxDigest] = useState<string | null>(null);
   const [walletOpen, setWalletOpen] = useState(false);
+  const [walletError, setWalletError] = useState<string | null>(null);
   const [collectionOpen, setCollectionOpen] = useState(false);
   const [owned, setOwned] = useState<OwnedPhoto[]>([]);
   const [ownedLoading, setOwnedLoading] = useState(false);
+  const [collectionError, setCollectionError] = useState<string | null>(null);
 
   useWakeLock(true);
 
@@ -63,18 +67,18 @@ export function Game() {
     preloadProver();
   }, []);
 
-  const nearby = useMemo(
+  const ranked = useMemo(
     () =>
       spawns
-        .filter((spawn) => !caughtIds.includes(spawn.id))
         .map((spawn) => ({
           ...spawn,
           distance: player ? getDistanceMeters(player, spawn) : Number.POSITIVE_INFINITY,
         }))
         .sort((a, b) => a.distance - b.distance),
-    [caughtIds, player, spawns],
+    [player, spawns],
   );
-  const selected = nearby.find((spawn) => spawn.id === selectedId) ?? null;
+  const nearby = ranked.filter((spawn) => !caughtIds.includes(spawn.id));
+  const selected = ranked.find((spawn) => spawn.id === selectedId) ?? null;
   const roughLocation = isRoughAccuracy(location.accuracy);
   const inRange = selected !== null && player !== null && !roughLocation && selected.distance <= CATCH_RADIUS_METERS;
   const proof = usePreparedProof(player, selected, inRange);
@@ -83,9 +87,13 @@ export function Game() {
     if (!collectionOpen || !session.address) return;
     let cancelled = false;
     setOwnedLoading(true);
+    setCollectionError(null);
     loadOwnedPhotos(session.address)
       .then((yetis) => {
         if (!cancelled) setOwned(yetis);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) setCollectionError(error instanceof Error ? error.message : "Could not load photos.");
       })
       .finally(() => {
         if (!cancelled) setOwnedLoading(false);
@@ -102,6 +110,7 @@ export function Game() {
     setNote(null);
     setTxDigest(null);
     setPhoto(null);
+    setPhotoBlobId(null);
     setCameraOpen(false);
     location.setFollowing(false);
   }
@@ -129,6 +138,24 @@ export function Game() {
     window.location.assign(`https://my.slush.app/browse/${window.location.href}`);
   }
 
+  function connectWallet(wallet: (typeof wallets)[number]) {
+    setWalletError(null);
+    connect(
+      { wallet },
+      {
+        onSuccess: () => setWalletOpen(false),
+        onError: (error) => {
+          const message = error instanceof Error ? error.message : "The wallet did not open.";
+          setWalletError(
+            message.toLowerCase().includes("window")
+              ? "Slush could not open its window. Allow popups for this site, or use Open in Slush."
+              : message,
+          );
+        },
+      },
+    );
+  }
+
   async function catchYeti() {
     if (!selected) return;
     if (!session.address) {
@@ -150,6 +177,7 @@ export function Game() {
       const payload = await proof.ensureProof();
       setCatchState("photo");
       const uploaded = await uploadCleanSnapshot(photo);
+      setPhotoBlobId(uploaded.blobId);
       setCatchState("minting");
       const tx = buildCatchTransaction(payload, selected, uploaded.blobId, uploaded.digest, uploaded.bytes);
       const digest = await session.submit(tx);
@@ -264,17 +292,11 @@ export function Game() {
               Open in Slush
             </button>
             {wallets.map((wallet) => (
-              <button
-                key={wallet.name}
-                type="button"
-                onClick={() => {
-                  connect({ wallet });
-                  setWalletOpen(false);
-                }}
-              >
+              <button key={wallet.name} type="button" onClick={() => connectWallet(wallet)}>
                 {wallet.name}
               </button>
             ))}
+            {walletError ? <ErrorNote message={walletError} context="wallet" /> : null}
             {session.address ? (
               <button type="button" onClick={() => disconnect()}>
                 Disconnect
@@ -313,6 +335,7 @@ export function Game() {
         txDigest={txDigest}
         photoName={photo ? "ready" : null}
         photoUrl={photoUrl}
+        photoBlobId={photoBlobId}
         roughLocation={roughLocation}
         onLook={() => void lookAtYeti()}
         onShare={() => void sharePhoto()}
@@ -342,6 +365,7 @@ export function Game() {
         open={collectionOpen}
         photos={owned}
         loading={ownedLoading}
+        error={collectionError}
         onClose={() => setCollectionOpen(false)}
       />
     </main>

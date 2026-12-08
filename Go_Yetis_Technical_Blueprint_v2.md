@@ -1,5 +1,9 @@
 # Go Yetis — CLAY Hackathon Season 3 Complete Technical Blueprint (v2)
 
+This file is the original design note. The running game is described in [README.md](README.md). Where they differ, the README is current.
+
+The shipped loop is: precise location, a 98-foot catch, a photo of a mainnet Mystic Yeti, a Walrus upload of the redrawn JPEG (at most 15 KB, no EXIF), and a Sui `YetiPhoto` that stores the blob id. The browser reaches Sui through `/api/sui`. `/api/photo/<blob-id>` fetches the file from the Walrus aggregator and returns it as a JPEG. The site does not keep a copy. The mint reserves 0.05 SUI and can be paid from the wallet's address balance. There is no zkLogin guest wallet and no judge walk simulator. `TEST_YETI_AT_PLAYER` in `web/src/lib/spawns/testMode.ts` places one Yeti on the player until it is set to `false`.
+
 **Overview:** *Go Yetis* is a true *Pokémon GO*-style, location-based Progressive Web App (PWA) built on **Sui** and **Walrus** for Lofi The Yeti's CLAY Hackathon Season 3. Players physically walk around their real-world neighborhood using live GPS to discover, catch, and collect Yetis spawned on verified public spaces—while zero-backend **Walrus Sites** hosting and client-side **Zero-Knowledge (ZK) proximity proofs** verified natively in **Sui Move** guarantee their GPS coordinates never leave their device.
 
 ---

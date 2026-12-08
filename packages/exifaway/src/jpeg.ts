@@ -38,5 +38,5 @@ export function jpegScanPrefix(bytes: Uint8Array): Uint8Array {
 
 export const FULL_FILE_DRY_RUN_LIMIT = 96 * 1024;
 
-/** Small enough that the mint transaction can carry the whole photo for Sui to scan. */
-export const MAX_PHOTO_BYTES = 48 * 1024;
+/** Sui rejects one transaction argument larger than 16,384 bytes. The JPEG is one argument, plus a short length prefix. */
+export const MAX_PHOTO_BYTES = 15 * 1024;

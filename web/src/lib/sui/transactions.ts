@@ -14,7 +14,10 @@ export function buildCatchTransaction(
     throw new Error("Set NEXT_PUBLIC_PACKAGE_ID and NEXT_PUBLIC_REGISTRY_ID after publishing the contract.");
   }
   const tx = new Transaction();
-  tx.setGasBudget(1_000_000_000);
+  // Slush reserves this whole amount up front. The mint uses a few hundredths of a SUI.
+  tx.setGasBudget(50_000_000);
+  // Testnet SUI lives on the address itself, so there is no coin object to attach.
+  tx.setGasPayment([]);
   tx.moveCall({
     target: `${suiConfig.packageId}::go_yetis::mint_photo`,
     arguments: [

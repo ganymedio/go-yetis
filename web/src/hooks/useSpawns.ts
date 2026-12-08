@@ -31,12 +31,16 @@ export function useSpawns(player: Coordinates | null) {
       void loadMysticYetis(next.map((spawn) => spawn.mysticNumber))
         .then((records) => {
           if (cancelled) return;
-          setSpawns(
+          setSpawns((current) =>
             next.map((spawn) => {
+              const live = current.find((item) => item.id === spawn.id);
+              const placed = live ?? spawn;
               const record = records.get(spawn.mysticNumber);
-              if (!record) return spawn;
+              if (!record) return { ...spawn, lat: placed.lat, lon: placed.lon };
               return {
                 ...spawn,
+                lat: placed.lat,
+                lon: placed.lon,
                 name: record.name,
                 character: record.character,
                 rarity: record.rarity,
@@ -94,6 +98,18 @@ export function useSpawns(player: Coordinates | null) {
       cancelled = true;
     };
   }, [tile]);
+
+  // The tile above only changes about every kilometer. In test mode the Yeti
+  // has to sit on the latest GPS fix, or a small drift puts it outside the catch.
+  useEffect(() => {
+    if (!TEST_YETI_AT_PLAYER || !player) return;
+    setSpawns((current) => {
+      if (current.length !== 1) return current;
+      const spawn = current[0];
+      if (spawn.lat === player.lat && spawn.lon === player.lon) return current;
+      return [{ ...spawn, lat: player.lat, lon: player.lon }];
+    });
+  }, [player]);
 
   return { spawns, parks, loading, error };
 }

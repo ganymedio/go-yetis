@@ -3,6 +3,7 @@
 import { useCurrentAccount, useSignAndExecuteTransaction } from "@mysten/dapp-kit";
 import type { Transaction } from "@mysten/sui/transactions";
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
+import { transactionForAddressGas } from "./addressGas";
 import { suiConfig } from "./config";
 
 interface GameSessionValue {
@@ -20,7 +21,8 @@ export function GameSessionProvider({ children }: { children: ReactNode }) {
   const submit = useCallback(
     async (tx: Transaction) => {
       if (!account) throw new Error("Connect a wallet before minting the photo.");
-      const result = await signWithWallet({ transaction: tx, chain: suiConfig.chain });
+      const prepared = await transactionForAddressGas(tx, account.address);
+      const result = await signWithWallet({ transaction: prepared, chain: suiConfig.chain });
       return result.digest;
     },
     [account, signWithWallet],

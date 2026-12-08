@@ -50,6 +50,7 @@ export function usePreparedProof(
         setStatus("ready");
       })
       .catch((err: unknown) => {
+        if (inflight.current?.promise === promise) inflight.current = null;
         if (cancelled) return;
         setStatus("error");
         setError(err instanceof Error ? err.message : "Could not prepare the proof");
@@ -63,7 +64,13 @@ export function usePreparedProof(
     if (!player || !spawn) throw new Error("Get closer to a Yeti first");
     const currentKey = `${spawn.id}:${player.lat.toFixed(4)}:${player.lon.toFixed(4)}`;
     if (cache.current?.key === currentKey) return cache.current.payload;
-    if (inflight.current?.key === currentKey) return inflight.current.promise;
+    if (inflight.current?.key === currentKey) {
+      try {
+        return await inflight.current.promise;
+      } catch {
+        if (inflight.current?.key === currentKey) inflight.current = null;
+      }
+    }
     setStatus("preparing");
     const payload = await generateProximityProof(player, spawn);
     cache.current = { key: currentKey, payload };

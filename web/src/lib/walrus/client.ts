@@ -9,16 +9,25 @@ export function walrusBlobUrl(blobId: string): string {
   return `${WALRUS_AGGREGATOR}/v1/blobs/${encodeURIComponent(blobId)}`;
 }
 
+export function photoPageUrl(blobId: string): string {
+  return `/api/photo/${encodeURIComponent(blobId)}`;
+}
+
 interface WalrusStoreResponse {
   newlyCreated?: { blobObject?: { blobId?: string } };
   alreadyCertified?: { blobId?: string };
 }
 
 export async function uploadToWalrus(blob: Blob): Promise<string> {
-  const response = await fetch(`${WALRUS_PUBLISHER}/v1/blobs?epochs=${WALRUS_EPOCHS}`, {
-    method: "PUT",
-    body: blob,
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${WALRUS_PUBLISHER}/v1/blobs?epochs=${WALRUS_EPOCHS}`, {
+      method: "PUT",
+      body: blob,
+    });
+  } catch {
+    throw new Error("Could not reach Walrus to store the photo.");
+  }
   if (!response.ok) {
     throw new Error(`Walrus upload failed (${response.status})`);
   }

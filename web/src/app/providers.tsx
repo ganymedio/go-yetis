@@ -7,9 +7,11 @@ import { useState, type ReactNode } from "react";
 import { suiConfig } from "../lib/sui/config";
 import { GameSessionProvider } from "../lib/sui/session";
 
+const browserRpc =
+  typeof window === "undefined" ? getFullnodeUrl(suiConfig.network) : new URL("/api/sui", window.location.origin).href;
 const { networkConfig } = createNetworkConfig({
-  testnet: { url: getFullnodeUrl("testnet") },
-  mainnet: { url: getFullnodeUrl("mainnet") },
+  testnet: { url: suiConfig.network === "testnet" ? browserRpc : getFullnodeUrl("testnet") },
+  mainnet: { url: suiConfig.network === "mainnet" ? browserRpc : getFullnodeUrl("mainnet") },
 });
 
 export function Providers({ children }: { children: ReactNode }) {

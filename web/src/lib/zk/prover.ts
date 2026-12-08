@@ -31,7 +31,12 @@ export async function generateProximityProof(
   player: Coordinates,
   spawn: YetiSpawn,
 ): Promise<SuiProofPayload> {
-  const wasm = await fetch(ZK_WASM_URL);
+  let wasm: Response;
+  try {
+    wasm = await fetch(ZK_WASM_URL);
+  } catch {
+    throw new Error("Could not download the proof file from this site.");
+  }
   if (!wasm.ok) {
     throw new Error("The proving files are not in this build yet. Run pnpm setup:zk.");
   }
@@ -44,18 +49,25 @@ export async function generateProximityProof(
     spawnLon: scaleLongitude(spawn.lon).toString(),
   };
 
-  const snarkjs = await import("snarkjs");
-  const { proof, publicSignals } = await snarkjs.groth16.fullProve(
-    input,
-    ZK_WASM_URL,
-    ZK_ZKEY_URL,
-  );
+  let proof: SnarkProof;
+  let publicSignals: string[];
+  try {
+    const snarkjs = await import("snarkjs");
+    const proved = await snarkjs.groth16.fullProve(input, ZK_WASM_URL, ZK_ZKEY_URL);
+    proof = proved.proof as SnarkProof;
+    publicSignals = proved.publicSignals;
+  } catch (error) {
+    if (error instanceof Error && error.message === "Failed to fetch") {
+      throw new Error("Could not download the proof file from this site.");
+    }
+    throw error;
+  }
 
   if (publicSignals.length !== 1) {
     throw new Error(`Expected 1 public signal, got ${publicSignals.length}`);
   }
 
-  const proofPointsBytes = serializeProof(proof as SnarkProof);
+  const proofPointsBytes = serializeProof(proof);
   const publicInputsBytes = serializePublicInputs(publicSignals);
   if (proofPointsBytes.length !== 128 || publicInputsBytes.length !== 32) {
     throw new Error("Serialized proof is the wrong size for sui::groth16");

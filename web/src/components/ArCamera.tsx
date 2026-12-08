@@ -246,16 +246,21 @@ export function ArCamera({ player, spawn, onCapture, onClose, onError }: ArCamer
       frame = requestAnimationFrame(draw);
       const video = videoRef.current;
       const canvas = canvasRef.current;
-      if (!video || !canvas || video.readyState < 2) return;
-      const width = video.videoWidth;
-      const height = video.videoHeight;
-      if (width === 0 || height === 0) return;
-      if (canvas.width !== width || canvas.height !== height) {
-        canvas.width = width;
-        canvas.height = height;
+      const viewBox = canvas?.parentElement?.getBoundingClientRect();
+      if (!video || !canvas || !viewBox || video.readyState < 2) return;
+      const width = viewBox.width;
+      const height = viewBox.height;
+      if (width < 2 || height < 2) return;
+      const pixelRatio = window.devicePixelRatio || 1;
+      const pixelWidth = Math.max(1, Math.round(width * pixelRatio));
+      const pixelHeight = Math.max(1, Math.round(height * pixelRatio));
+      if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+        canvas.width = pixelWidth;
+        canvas.height = pixelHeight;
       }
       const context = canvas.getContext("2d");
       if (!context) return;
+      context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
       context.clearRect(0, 0, width, height);
 
       const show = (nextStatus: string, nextCapture: boolean) => {
@@ -313,7 +318,7 @@ export function ArCamera({ player, spawn, onCapture, onClose, onError }: ArCamer
           ? null
           : prepareYeti(
               art,
-              place.size,
+              place.size * pixelRatio,
               yetiFilterRef.current,
               blendRef.current,
               yetiFullRef,
@@ -331,9 +336,7 @@ export function ArCamera({ player, spawn, onCapture, onClose, onError }: ArCamer
       context.drawImage(prepared ?? art, -place.size / 2, -place.size / 2, place.size, place.size);
       context.restore();
       show(
-        TEST_YETI_AT_PLAYER
-          ? `${spawnRef.current.name} · two fingers turn the Yeti`
-          : `${spawnRef.current.name} · ${formatFeet(getDistanceMeters(playerRef.current, spawnRef.current))}`,
+        `${spawnRef.current.name} · ${formatFeet(getDistanceMeters(playerRef.current, spawnRef.current))}`,
         true,
       );
     };
@@ -342,15 +345,11 @@ export function ArCamera({ player, spawn, onCapture, onClose, onError }: ArCamer
   }, []);
 
   function canvasPoint(event: ReactPointerEvent<HTMLDivElement>): { x: number; y: number } | null {
-    const canvas = canvasRef.current;
-    if (!canvas?.width || !canvas.height) return null;
     const rect = event.currentTarget.getBoundingClientRect();
-    const scale = Math.max(rect.width / canvas.width, rect.height / canvas.height);
-    const offsetX = (canvas.width * scale - rect.width) / 2;
-    const offsetY = (canvas.height * scale - rect.height) / 2;
+    if (rect.width < 2 || rect.height < 2) return null;
     return {
-      x: (event.clientX - rect.left + offsetX) / scale,
-      y: (event.clientY - rect.top + offsetY) / scale,
+      x: event.clientX - rect.left,
+      y: event.clientY - rect.top,
     };
   }
 
@@ -431,7 +430,7 @@ export function ArCamera({ player, spawn, onCapture, onClose, onError }: ArCamer
       if (turn < -Math.PI) turn += Math.PI * 2;
       place.rotation += turn;
       pinch.angle = angle;
-      place.size = Math.min(canvas.height * 1.6, Math.max(80, pinch.size * (distance / pinch.distance)));
+      place.size = Math.min(canvas.clientHeight * 1.6, Math.max(80, pinch.size * (distance / pinch.distance)));
       return;
     }
     const rect = event.currentTarget.getBoundingClientRect();
@@ -493,26 +492,36 @@ export function ArCamera({ player, spawn, onCapture, onClose, onError }: ArCamer
       setStatus("The camera has not produced a picture yet.");
       return;
     }
+    const pixelRatio = window.devicePixelRatio || 1;
+    const width = overlay.width / pixelRatio;
+    const height = overlay.height / pixelRatio;
+    if (width < 2 || height < 2) {
+      frame.close();
+      setStatus("The camera has not produced a picture yet.");
+      return;
+    }
     const photo = document.createElement("canvas");
-    photo.width = frame.width;
-    photo.height = frame.height;
+    photo.width = overlay.width;
+    photo.height = overlay.height;
     const context = photo.getContext("2d");
     if (!context) {
       frame.close();
       return;
     }
-    const rect = video.getBoundingClientRect();
+    context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
     const view = cameraViewRef.current;
-    const panX = rect.width ? (view.x * photo.width) / rect.width : 0;
-    const panY = rect.height ? (view.y * photo.height) / rect.height : 0;
+    const frameScale = Math.max(width / frame.width, height / frame.height);
+    const frameWidth = frame.width * frameScale;
+    const frameHeight = frame.height * frameScale;
     context.save();
-    context.translate(photo.width / 2 + panX, photo.height / 2 + panY);
+    context.translate(width / 2 + view.x, height / 2 + view.y);
     context.scale(view.zoom, view.zoom);
-    context.translate(-photo.width / 2, -photo.height / 2);
+    context.translate(-width / 2, -height / 2);
     context.filter = photoFilterRef.current;
-    context.drawImage(frame, 0, 0, photo.width, photo.height);
+    context.drawImage(frame, (width - frameWidth) / 2, (height - frameHeight) / 2, frameWidth, frameHeight);
     context.restore();
-    context.drawImage(overlay, 0, 0, photo.width, photo.height);
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.drawImage(overlay, 0, 0);
     context.filter = "none";
     frame.close();
     photo.toBlob((blob) => {

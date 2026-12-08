@@ -22,15 +22,15 @@ async function encodeJpeg(bitmap: ImageBitmap, maxDim: number, quality: number):
 export async function photoBytesForMint(file: Blob): Promise<Uint8Array> {
   const bitmap = await createImageBitmap(file);
   try {
-    let maxDim = 1024;
-    let quality = 0.85;
-    for (let attempt = 0; attempt < 8; attempt += 1) {
+    let maxDim = 960;
+    let quality = 0.8;
+    for (let attempt = 0; attempt < 16; attempt += 1) {
       const bytes = await encodeJpeg(bitmap, maxDim, quality);
       if (bytes.length <= MAX_PHOTO_BYTES && !jpegContainsExif(bytes)) return bytes;
-      quality = Math.round((quality - 0.1) * 100) / 100;
-      if (quality < 0.45) {
-        quality = 0.7;
-        maxDim = Math.max(320, Math.round(maxDim * 0.75));
+      quality = Math.round((quality - 0.08) * 100) / 100;
+      if (quality < 0.4) {
+        quality = 0.72;
+        maxDim = Math.max(240, Math.round(maxDim * 0.75));
       }
     }
   } finally {
@@ -43,7 +43,15 @@ async function suiMustAcceptPhoto(bytes: Uint8Array, digest: Uint8Array): Promis
   if (!contractConfigured()) {
     throw new Error("Set NEXT_PUBLIC_PACKAGE_ID and NEXT_PUBLIC_REGISTRY_ID after publishing the contract.");
   }
-  const vm = await dryRun(getSuiClient(), suiConfig.packageId, bytes, digest);
+  let vm: Awaited<ReturnType<typeof dryRun>>;
+  try {
+    vm = await dryRun(getSuiClient(), suiConfig.packageId, bytes, digest);
+  } catch (error) {
+    if (error instanceof Error && error.message === "Failed to fetch") {
+      throw new Error("Could not reach the Sui testnet to check the photo.");
+    }
+    throw error;
+  }
   if (!vm.clean) {
     throw new Error("Sui rejected the photo because it still has camera metadata. It was not uploaded.");
   }
