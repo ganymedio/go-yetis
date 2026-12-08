@@ -2,6 +2,10 @@ node_modules/
 web/.next/
 web/out/
 web/tsconfig.tsbuildinfo
+contracts/build/
+web/public/zk/proximity.r1cs
+web/public/zk/proximity.sym
+web/public/zk/proximity_js/
 *.ptau
 tools/
 .env
