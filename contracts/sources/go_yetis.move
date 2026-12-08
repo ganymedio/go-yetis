@@ -12,6 +12,7 @@
 module go_yetis::go_yetis;
 
 use std::string::{Self, String};
+use sui::display_registry::{Self, DisplayRegistry};
 use sui::event;
 use sui::groth16::{Self, PreparedVerifyingKey};
 use sui::hash;
@@ -251,6 +252,34 @@ fun bytes_eq(left: &vector<u8>, right: &vector<u8>): bool {
         i = i + 1;
     };
     true
+}
+
+/// Publish the wallet card for every YetiPhoto of this type.
+/// `image_url` is a Display template and may include `{walrus_blob_id}`.
+/// The sender keeps `DisplayCap` so the card can be edited later.
+public fun create_display(
+    registry: &mut DisplayRegistry,
+    image_url: String,
+    project_url: String,
+    ctx: &mut TxContext,
+) {
+    let (mut display, cap) = display_registry::new(
+        registry,
+        internal::permit<YetiPhoto>(),
+        ctx,
+    );
+    display_registry::set(&mut display, &cap, string::utf8(b"name"), string::utf8(b"{name}"));
+    display_registry::set(
+        &mut display,
+        &cap,
+        string::utf8(b"description"),
+        string::utf8(b"{character}. {rarity}. Photograph of Mystic Yeti #{mystic_number}."),
+    );
+    display_registry::set(&mut display, &cap, string::utf8(b"image_url"), image_url);
+    display_registry::set(&mut display, &cap, string::utf8(b"thumbnail_url"), image_url);
+    display_registry::set(&mut display, &cap, string::utf8(b"project_url"), project_url);
+    transfer::public_transfer(cap, ctx.sender());
+    display_registry::share(display);
 }
 
 /// floor(cos((band - 90) degrees) * 1000), with a floor of 1 at the poles.
