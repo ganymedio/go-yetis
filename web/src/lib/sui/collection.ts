@@ -1,4 +1,5 @@
-import { contractConfigured, suiConfig } from "./config";
+import { getActiveNetwork } from "./activeNetwork";
+import { contractConfigured, packageFor } from "./config";
 import { getSuiClient } from "./client";
 
 export interface OwnedPhoto {
@@ -16,10 +17,12 @@ function readString(value: unknown): string {
 }
 
 export async function loadOwnedPhotos(address: string): Promise<OwnedPhoto[]> {
-  if (!contractConfigured()) return [];
+  const network = getActiveNetwork();
+  if (!contractConfigured(network)) return [];
+  const ids = packageFor(network);
   const page = await getSuiClient().getOwnedObjects({
     owner: address,
-    filter: { StructType: `${suiConfig.packageId}::go_yetis::YetiPhoto` },
+    filter: { StructType: `${ids.packageId}::go_yetis::YetiPhoto` },
     options: { showContent: true },
   });
 

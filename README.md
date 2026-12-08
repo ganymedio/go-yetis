@@ -239,19 +239,21 @@ The address changes every time you start the tunnel. It stays public until you s
 
 If you already use ngrok, `ngrok http 3000` does the same job. Open the https address it prints.
 
-On the phone, allow location. Tap a Yeti, then **Look at this Yeti**, and allow the camera. On an iPhone, also allow motion when it asks. That is the compass, and the Yeti stays on its real spot only when the phone reports which way you are facing. Android Chrome can install the page from the browser menu. On an iPhone, use Share, then Add to Home Screen. The page also works in the browser tab.
+On the phone, allow location. Tap a Yeti, then **Take a photo**, and allow the camera. On an iPhone, also allow motion when it asks. That is the compass, and the Yeti stays on its real spot only when the phone reports which way you are facing. Android Chrome can install the page from the browser menu. On an iPhone, use Share, then Add to Home Screen. The page also works in the browser tab.
 
 ### 11. Catch one
 
 1. Tap **Wallet**.
-2. On a phone, tap **Open in Slush**. The game opens inside the Slush app, or in the Slush website if the app is not installed. Then tap **Slush** and approve the connection. On a computer, tap **Slush** or a wallet extension. Connecting only lets the site ask the wallet to sign. It does not mint.
+2. On a phone, open the https address, then tap **Open in Slush**. That loads this same page inside the Slush app. Connect there and mint there. Slush does not sign from the phone browser and return. On a computer, tap **Slush** or a wallet extension. Connecting only lets the site ask the wallet to sign. It does not mint.
 3. Tap the Yeti again if the sheet closed.
 4. Tap **Take a photo**. Point the phone at the Yeti's spot. Its real artwork stands there. Turn away and it leaves the picture. Drag the Yeti to move it, pinch it to resize it, and twist two fingers on it to rotate it. Pinch the photo, with both fingers off the Yeti, to zoom the camera. Tap **Take photo**.
 5. The picture appears in the tray as soon as it is taken. The public-photo note sits under the picture. Tap **Share Photo** if you want to post it. The share sheet includes the picture and the text `#MysticYetis`. Instagram often keeps the picture and drops the caption, so the tag may need to be added again in that app.
 6. Tap **Mint this public photo**. The wallet asks you to sign a second time. That signature is the mint. The button then says it is saving the photo to Walrus, then minting it. The mint does not run if Walrus does not take the file, or if the file still has camera metadata.
 7. A successful mint replaces the mint button with **View the photo** and **View the transaction**. **View the photo** opens the picture. **View the transaction** opens the Sui receipt. Tap **Photos** to see every photo this wallet has minted.
 
-The player's wallet pays the mint. The transaction reserves 0.05 SUI for gas, and testnet SUI on the wallet address is enough. The wallet does not need a separate coin object. Faucet coins sent to the publisher address do not pay a player's mint.
+The page has a Testnet / Mainnet switch. Testnet uploads go to the public Walrus publisher, which pays the WAL. Mainnet uploads go to the publisher in `WALRUS_MAINNET_PUBLISHER`, which you fund with WAL. Players do not hold WAL.
+
+On mainnet, `NEXT_PUBLIC_STORAGE_FEE_MIST` is the SUI value of that storage. The mint sends that value to `NEXT_PUBLIC_TREASURY_ADDRESS` in SUI, USDC, USDT, or another coin in the wallet that the market prices at least that high. The player's wallet also pays the mint gas. The transaction reserves 0.05 SUI for gas. Testnet does not charge the storage fee.
 
 The photo is the thing you receive. The Mystic Yeti in it stays with its owner. The page redraws the picture before the upload and refuses to send it if camera metadata is still present. The transaction does not include the player's coordinates or the coordinates of the spot. It does include the JPEG bytes, so Sui can check the hash and reject a file that still has camera metadata. The stored file is the Walrus blob. Sui keeps the blob id.
 
@@ -271,7 +273,7 @@ Minting publishes that picture after you have seen it. The phone checks that you
 
 The map tiles and the place search see a rough area around you and your IP address. They do not receive a precise GPS point.
 
-Tap **Wallet**. On a phone, tap **Open in Slush**, then connect. On a computer, connect Slush or a wallet extension. Connecting does not mint. The mint is the later signature. The wallet pays it on the network this site was built for. The reserved gas is 0.05 SUI.
+The Testnet / Mainnet switch is on the page. Tap **Wallet**. On a phone, tap **Open in Slush**, then connect. On a computer, connect Slush or a wallet extension. Connecting does not mint. The mint is the later signature. On mainnet the mint also asks which coin pays the photo fee. SUI, USDC, USDT, and any other coin the wallet holds that is worth at least the fee can pay it. The reserved gas is 0.05 SUI, separate from that fee.
 
 You do not install Node, circom, or Sui. You do not build proof files or publish a contract.
 

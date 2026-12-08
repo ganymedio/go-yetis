@@ -1,22 +1,24 @@
 import { bcs } from "@mysten/sui/bcs";
 import { SuiGrpcClient } from "@mysten/sui/grpc";
 import { fromBase64 } from "@mysten/sui/utils";
+import { NETWORKS, resolveSuiNetwork, type SuiNetworkName } from "exifaway/networks";
 import { explorerTxUrl, suiConfig } from "./config";
 
 const SUI_COIN = "0x2::sui::SUI";
 const DRY_RUN_GAS_PRICE = 1000n;
 const DRY_RUN_GAS_BUDGET = 1_000_000_000n;
 
-let grpc: SuiGrpcClient | null = null;
+const clients = new Map<SuiNetworkName, SuiGrpcClient>();
 
-function grpcClient(): SuiGrpcClient {
-  if (!grpc) {
-    grpc = new SuiGrpcClient({
-      network: suiConfig.network,
-      baseUrl: suiConfig.fullnode,
-    });
-  }
-  return grpc;
+function grpcClient(network: SuiNetworkName): SuiGrpcClient {
+  const existing = clients.get(network);
+  if (existing) return existing;
+  const created = new SuiGrpcClient({
+    network,
+    baseUrl: NETWORKS[network].fullnode,
+  });
+  clients.set(network, created);
+  return created;
 }
 
 interface RpcRequest {
@@ -182,8 +184,8 @@ function jsonMoveType(type: MoveType): unknown {
   return body;
 }
 
-async function simulate(transaction: Uint8Array): Promise<Effects | undefined> {
-  const { response } = await grpcClient().transactionExecutionService.simulateTransaction({
+async function simulate(transaction: Uint8Array, client: SuiGrpcClient): Promise<Effects | undefined> {
+  const { response } = await client.transactionExecutionService.simulateTransaction({
     transaction: { bcs: { value: transaction } },
     readMask: { paths: ["transaction.effects"] },
   });
@@ -202,8 +204,8 @@ function kindAsTransaction(kindBytes: Uint8Array, sender: string, gasPrice: bigi
   }).toBytes();
 }
 
-async function handle(method: string, params: unknown[]): Promise<unknown> {
-  const client = grpcClient();
+async function handle(method: string, params: unknown[], network: SuiNetworkName): Promise<unknown> {
+  const client = grpcClient(network);
   if (method === "suix_getReferenceGasPrice") {
     const price = await client.core.getReferenceGasPrice();
     return price.referenceGasPrice ?? "1000";
@@ -264,6 +266,16 @@ async function handle(method: string, params: unknown[]): Promise<unknown> {
     );
     return { data, nextCursor: page.cursor, hasNextPage: page.hasNextPage };
   }
+  if (method === "suix_getAllBalances") {
+    const owner = String(params[0] ?? "");
+    const page = await client.core.getAllBalances({ address: owner });
+    return page.balances.map((balance) => ({
+      coinType: balance.coinType,
+      coinObjectCount: 0,
+      totalBalance: balance.balance,
+      lockedBalance: {},
+    }));
+  }
   if (method === "suix_getCoins") {
     const owner = String(params[0] ?? "");
     const coinType = typeof params[1] === "string" && params[1] ? params[1] : SUI_COIN;
@@ -297,10 +309,10 @@ async function handle(method: string, params: unknown[]): Promise<unknown> {
     const sender = String(params[0] ?? "");
     const kind = fromBase64(String(params[1] ?? ""));
     const gasPrice = params[2] == null ? DRY_RUN_GAS_PRICE : BigInt(String(params[2]));
-    return { effects: jsonEffects(await simulate(kindAsTransaction(kind, sender, gasPrice))) };
+    return { effects: jsonEffects(await simulate(kindAsTransaction(kind, sender, gasPrice), client)) };
   }
   if (method === "sui_dryRunTransactionBlock") {
-    return { effects: jsonEffects(await simulate(fromBase64(String(params[0] ?? "")))) };
+    return { effects: jsonEffects(await simulate(fromBase64(String(params[0] ?? "")), client)) };
   }
   if (method === "sui_executeTransactionBlock") {
     const signatures = (Array.isArray(params[1]) ? params[1] : [params[1]]).map((signature) => String(signature));
@@ -320,7 +332,7 @@ async function handle(method: string, params: unknown[]): Promise<unknown> {
     if (!digest) throw new Error("Sui did not return a transaction digest.");
     if (effects?.status?.success === false) {
       const reason = effects.status.error?.description || (effects.status.error ? describe(effects.status.error) : "Sui rejected the transaction");
-      throw new Error(`The transaction failed on Sui ${suiConfig.network}: ${reason}. ${explorerTxUrl(digest)}`);
+      throw new Error(`The transaction failed on Sui ${network}: ${reason}. ${explorerTxUrl(digest, network)}`);
     }
     const raw = effects?.bcs?.value;
     if (!raw?.length) throw new Error(`Sui returned no effects for this transaction. ${explorerTxUrl(digest)}`);
@@ -329,7 +341,7 @@ async function handle(method: string, params: unknown[]): Promise<unknown> {
   throw new Error(`Sui method ${method} is not available on the public testnet.`);
 }
 
-export async function proxySuiRpc(body: string): Promise<{ status: number; payload: unknown }> {
+export async function proxySuiRpc(body: string, network: SuiNetworkName = suiConfig.network): Promise<{ status: number; payload: unknown }> {
   let request: RpcRequest;
   try {
     request = JSON.parse(body) as RpcRequest;
@@ -340,7 +352,7 @@ export async function proxySuiRpc(body: string): Promise<{ status: number; paylo
     return { status: 400, payload: { error: "Bad request" } };
   }
   try {
-    const result = await handle(request.method, Array.isArray(request.params) ? request.params : []);
+    const result = await handle(request.method, Array.isArray(request.params) ? request.params : [], resolveSuiNetwork(network));
     return { status: 200, payload: { jsonrpc: "2.0", id: request.id ?? null, result } };
   } catch (error) {
     const rawMessage = error instanceof Error ? error.message : "Sui request failed";

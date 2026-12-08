@@ -1,4 +1,5 @@
 import type { Transaction } from "@mysten/sui/transactions";
+import { getActiveNetwork } from "./activeNetwork";
 import { getSuiClient } from "./client";
 
 export interface AddressGasContext {
@@ -24,14 +25,14 @@ export function addressGasExpiration(context: AddressGasContext, nonce: number) 
 }
 
 async function addressGasContext(): Promise<AddressGasContext> {
-  const response = await fetch(new URL("/api/sui", window.location.origin), {
+  const response = await fetch(new URL(`/api/sui?network=${getActiveNetwork()}`, window.location.origin), {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "sui_getAddressGasContext", params: [] }),
   });
   const body = (await response.json()) as { result?: AddressGasContext; error?: { message?: string } };
   if (!body.result?.epoch || !body.result.chainId || !body.result.gasPrice) {
-    throw new Error(body.error?.message ?? "Could not read the Sui testnet epoch.");
+    throw new Error(body.error?.message ?? "Could not read the current Sui epoch.");
   }
   return body.result;
 }

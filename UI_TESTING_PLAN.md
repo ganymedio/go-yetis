@@ -45,7 +45,7 @@ Walk this path in order. Stop on the first failure and record the screen, the ph
 
 3. **Yeti card.** Tap a Yeti. The card shows the real Mystic Yeti artwork, a pixel name, rarity, distance, and status as short stat lines, with Close on that row. "In range" and "walk closer" are unmistakable. The main button stays on screen without scrolling the page: walk closer, take a photo, or mint. A Yeti whose mainnet record has not loaded cannot be minted, and the card says so. On a phone, the map stays above the tray and the Yeti chips stay in a sideways row. On a wide screen, the map and the tray sit side by side and the mint button is visible without scrolling the window.
 
-4. **Camera.** Look at this Yeti opens the rear camera. The Yeti artwork stands on the spot and moves when the phone turns. The shutter is a large game button. Cancel returns to the map without a photo. Denying the camera, or denying motion on an iPhone, shows a clear message and a way back.
+4. **Camera.** Take a photo opens the rear camera. The Yeti artwork stands on the spot and moves when the phone turns. The shutter is a large game button. Cancel returns to the map without a photo. Denying the camera, or denying motion on an iPhone, shows a clear message and a way back.
 
 5. **Photo.** The picture is visible as soon as it is taken, in its own frame. The public-photo note sits under the picture and does not cover it. Share opens the phone share sheet with the picture and the `#MysticYetis` text. Mint stays disabled until the picture and the Yeti record are ready.
 

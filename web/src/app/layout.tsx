@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import { ServiceWorker } from "../components/ServiceWorker";
 import { Providers } from "./providers";
 import "@fontsource/lilita-one";
 import "@fontsource/silkscreen/400.css";
@@ -16,7 +17,13 @@ export const metadata: Metadata = {
     title: "Go Yetis",
     statusBarStyle: "black-translucent",
   },
-  icons: { icon: "/favicon.svg", apple: "/icons/icon-192.png" },
+  icons: {
+    icon: [
+      { url: "/favicon.png", sizes: "32x32", type: "image/png" },
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+    ],
+    apple: [{ url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
+  },
 };
 
 export const viewport: Viewport = {
@@ -30,6 +37,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <body>
+        <ServiceWorker />
         <Providers>{children}</Providers>
       </body>
     </html>

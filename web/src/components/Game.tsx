@@ -1,6 +1,6 @@
 "use client";
 
-import { useConnectWallet, useDisconnectWallet, useWallets } from "@mysten/dapp-kit";
+import { useConnectWallet, useDisconnectWallet, useSuiClientContext, useWallets } from "@mysten/dapp-kit";
 import { useEffect, useMemo, useState } from "react";
 import { CollectionDrawer } from "./CollectionDrawer";
 import { ErrorNote } from "./ErrorNote";
@@ -14,9 +14,13 @@ import { useSpawns } from "../hooks/useSpawns";
 import { useWakeLock } from "../hooks/useWakeLock";
 import { getDistanceMeters, formatFeet, isRoughAccuracy } from "../lib/geo/distance";
 import { loadOwnedPhotos, type OwnedPhoto } from "../lib/sui/collection";
-import { contractConfigured, shortAddress, suiConfig } from "../lib/sui/config";
+import { NetworkSwitch } from "./NetworkSwitch";
+import { getActiveNetwork } from "../lib/sui/activeNetwork";
+import { SUI_TYPE, type PayChoice } from "../lib/sui/coinValue";
+import { getSuiClient } from "../lib/sui/client";
+import { contractConfigured, shortAddress, storageFeeMist } from "../lib/sui/config";
 import { useGameSession } from "../lib/sui/session";
-import { buildCatchTransaction } from "../lib/sui/transactions";
+import { buildCatchTransaction, type StoragePayment } from "../lib/sui/transactions";
 import { uploadCleanSnapshot } from "../lib/walrus/snapshot";
 import { CATCH_RADIUS_METERS } from "../lib/zk/encode";
 import { preloadProver } from "../lib/zk/prover";
@@ -50,6 +54,11 @@ export function Game() {
   const [owned, setOwned] = useState<OwnedPhoto[]>([]);
   const [ownedLoading, setOwnedLoading] = useState(false);
   const [collectionError, setCollectionError] = useState<string | null>(null);
+  const [payChoices, setPayChoices] = useState<PayChoice[]>([]);
+  const [payChoice, setPayChoice] = useState<string | null>(null);
+  const { network } = useSuiClientContext();
+  const activeNetwork = network === "mainnet" ? "mainnet" : "testnet";
+  const payRequired = storageFeeMist(activeNetwork) > 0n;
 
   useWakeLock(true);
 
@@ -101,7 +110,37 @@ export function Game() {
     return () => {
       cancelled = true;
     };
-  }, [collectionOpen, session.address, txDigest]);
+  }, [collectionOpen, session.address, txDigest, activeNetwork]);
+
+  useEffect(() => {
+    const fee = storageFeeMist(activeNetwork);
+    if (!session.address || fee <= 0n) {
+      setPayChoices([]);
+      setPayChoice(null);
+      return;
+    }
+    let cancelled = false;
+    getSuiClient()
+      .getAllBalances({ owner: session.address })
+      .then(async (balances) => {
+        const response = await fetch(new URL("/api/prices", window.location.origin), {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ feeMist: fee.toString(), coins: balances }),
+        });
+        const body = (await response.json()) as { options?: PayChoice[] };
+        if (cancelled) return;
+        const options = body.options ?? [];
+        setPayChoices(options);
+        setPayChoice((current) => (current && options.some((option) => option.coinType === current) ? current : options[0]?.coinType ?? null));
+      })
+      .catch(() => {
+        if (!cancelled) setPayChoices([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [session.address, activeNetwork]);
 
   function selectSpawn(spawn: YetiSpawn) {
     setSelectedId(spawn.id);
@@ -134,8 +173,11 @@ export function Game() {
     setCameraOpen(true);
   }
 
-  function openInSlush() {
-    window.location.assign(`https://my.slush.app/browse/${window.location.href}`);
+  function slushBrowseHref(): string | null {
+    if (typeof window === "undefined" || window.location.protocol !== "https:") return null;
+    const page = window.location.href.split("#")[0];
+    // One path segment. An unencoded https:// is split at the slashes, so Slush only keeps "Ht".
+    return `https://my.slush.app/browse/${encodeURIComponent(page)}`;
   }
 
   function connectWallet(wallet: (typeof wallets)[number]) {
@@ -154,6 +196,19 @@ export function Game() {
         },
       },
     );
+  }
+
+  async function storagePayment(): Promise<StoragePayment | null> {
+    const fee = storageFeeMist(getActiveNetwork());
+    if (fee <= 0n) return null;
+    const choice = payChoices.find((option) => option.coinType === payChoice);
+    if (!choice || !session.address) throw new Error("Choose a coin that covers the photo fee.");
+    const coins = await getSuiClient().getCoins({ owner: session.address, coinType: choice.coinType });
+    const coin = coins.data.find((item) => BigInt(item.balance) >= BigInt(choice.amount));
+    if (!coin && choice.coinType !== SUI_TYPE) {
+      throw new Error("That coin is not in a spendable object yet.");
+    }
+    return { coinType: choice.coinType, coinId: coin?.coinObjectId ?? null, amount: choice.amount };
   }
 
   async function catchYeti() {
@@ -179,7 +234,8 @@ export function Game() {
       const uploaded = await uploadCleanSnapshot(photo);
       setPhotoBlobId(uploaded.blobId);
       setCatchState("minting");
-      const tx = buildCatchTransaction(payload, selected, uploaded.blobId, uploaded.digest, uploaded.bytes);
+      const payment = await storagePayment();
+      const tx = buildCatchTransaction(payload, selected, uploaded.blobId, uploaded.digest, uploaded.bytes, payment);
       const digest = await session.submit(tx);
       setTxDigest(digest);
       setCatchState("caught");
@@ -232,6 +288,7 @@ export function Game() {
             OpenStreetMap. Those services see that area and your IP address. They do not receive a precise GPS point.
           </p>
           {location.gpsError ? <p className="error">{location.gpsError}</p> : null}
+            <NetworkSwitch />
           <button type="button" className="catch" onClick={() => location.requestGps()}>
             Use my location
           </button>
@@ -255,6 +312,7 @@ export function Game() {
               </p>
             </div>
           </div>
+          <NetworkSwitch />
           <div className="top-actions">
             <button type="button" className="chip" onClick={() => location.stopLocation()}>
               Stop GPS
@@ -279,18 +337,27 @@ export function Game() {
           </p>
         ) : null}
         {spawnError ? <p className="banner">{spawnError}</p> : null}
-        {!contractConfigured() ? (
+        {!contractConfigured(activeNetwork) ? (
           <p className="banner">
-            <span className="pixel-name">Testnet</span>
-            Map and proofs work now. Publishing the Sui contract mints the photo on {suiConfig.network}.
+            <span className="pixel-name">{activeNetwork}</span>
+            Map and proofs work now. Publishing the Sui contract mints the photo on {activeNetwork}.
           </p>
         ) : null}
 
         {walletOpen ? (
           <div className="wallet-panel">
-            <button type="button" onClick={openInSlush}>
-              Open in Slush
-            </button>
+            {slushBrowseHref() ? (
+              <a href={slushBrowseHref() ?? undefined}>Open in Slush</a>
+            ) : (
+              <button
+                type="button"
+                onClick={() =>
+                  setWalletError("Slush on a phone will not load http://localhost. Open the https tunnel address, then tap Open in Slush.")
+                }
+              >
+                Open in Slush
+              </button>
+            )}
             {wallets.map((wallet) => (
               <button key={wallet.name} type="button" onClick={() => connectWallet(wallet)}>
                 {wallet.name}
@@ -302,7 +369,7 @@ export function Game() {
                 Disconnect
               </button>
             ) : null}
-            <p>On a phone, open the game in Slush. On a computer, connect Slush or a wallet extension.</p>
+            <p>On a phone, Open in Slush loads this page inside the Slush app. Connect and mint there. Slush has no link that signs in the app and returns to this browser.</p>
           </div>
         ) : null}
       </div>
@@ -343,6 +410,10 @@ export function Game() {
         onSelect={selectSpawn}
         onClose={() => setSelectedId(null)}
         onCatch={() => void catchYeti()}
+        payRequired={payRequired}
+        payChoices={payChoices}
+        payChoice={payChoice}
+        onPayChoice={setPayChoice}
       />
 
       {cameraOpen && selected && player ? (

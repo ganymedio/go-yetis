@@ -3,8 +3,8 @@
 import { useCurrentAccount, useSignAndExecuteTransaction } from "@mysten/dapp-kit";
 import type { Transaction } from "@mysten/sui/transactions";
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
+import { getActiveNetwork } from "./activeNetwork";
 import { transactionForAddressGas } from "./addressGas";
-import { suiConfig } from "./config";
 
 interface GameSessionValue {
   address: string | null;
@@ -22,7 +22,7 @@ export function GameSessionProvider({ children }: { children: ReactNode }) {
     async (tx: Transaction) => {
       if (!account) throw new Error("Connect a wallet before minting the photo.");
       const prepared = await transactionForAddressGas(tx, account.address);
-      const result = await signWithWallet({ transaction: prepared, chain: suiConfig.chain });
+      const result = await signWithWallet({ transaction: prepared, chain: `sui:${getActiveNetwork()}` });
       return result.digest;
     },
     [account, signWithWallet],

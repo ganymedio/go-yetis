@@ -14,8 +14,30 @@ export const suiConfig = {
   walrusAggregator: process.env.NEXT_PUBLIC_WALRUS_AGGREGATOR || endpoints.aggregator,
 };
 
-export function contractConfigured(): boolean {
-  return suiConfig.packageId.startsWith("0x") && suiConfig.registryId.startsWith("0x");
+export function packageFor(name: SuiNetworkName): { packageId: string; registryId: string } {
+  const specificPackage = process.env[`NEXT_PUBLIC_${name.toUpperCase()}_PACKAGE_ID`];
+  const specificRegistry = process.env[`NEXT_PUBLIC_${name.toUpperCase()}_REGISTRY_ID`];
+  const fallback = name === suiConfig.network;
+  return {
+    packageId: specificPackage || (fallback ? suiConfig.packageId : ""),
+    registryId: specificRegistry || (fallback ? suiConfig.registryId : ""),
+  };
+}
+
+export function contractConfigured(name: SuiNetworkName = suiConfig.network): boolean {
+  const ids = packageFor(name);
+  return ids.packageId.startsWith("0x") && ids.registryId.startsWith("0x");
+}
+
+/** SUI the player sends on mainnet so the publisher wallet can be refilled with WAL. */
+export function storageFeeMist(name: SuiNetworkName): bigint {
+  if (name !== "mainnet") return 0n;
+  const raw = process.env.NEXT_PUBLIC_STORAGE_FEE_MIST ?? "0";
+  return /^\d+$/.test(raw) ? BigInt(raw) : 0n;
+}
+
+export function treasuryAddress(): string {
+  return process.env.NEXT_PUBLIC_TREASURY_ADDRESS ?? "";
 }
 
 export function shortAddress(address: string): string {
@@ -23,6 +45,6 @@ export function shortAddress(address: string): string {
   return `${address.slice(0, 6)}…${address.slice(-4)}`;
 }
 
-export function explorerTxUrl(digest: string): string {
-  return `https://suiscan.xyz/${suiConfig.network}/tx/${digest}`;
+export function explorerTxUrl(digest: string, name: SuiNetworkName = suiConfig.network): string {
+  return `https://suiscan.xyz/${name}/tx/${digest}`;
 }

@@ -2,8 +2,10 @@
 
 import { ErrorNote } from "./ErrorNote";
 import { mysticArtSrc } from "../lib/mystic/collection";
+import { getActiveNetwork } from "../lib/sui/activeNetwork";
+import { formatRaw, type PayChoice } from "../lib/sui/coinValue";
+import { explorerTxUrl } from "../lib/sui/config";
 import { photoPageUrl } from "../lib/walrus/client";
-import { explorerTxUrl, suiConfig } from "../lib/sui/config";
 import { CATCH_RADIUS_METERS } from "../lib/zk/encode";
 import { formatFeet } from "../lib/geo/distance";
 import type { YetiSpawn } from "../lib/spawns/types";
@@ -28,6 +30,10 @@ interface SpawnSheetProps {
   onCatch: () => void;
   onLook: () => void;
   onShare: () => void;
+  payRequired: boolean;
+  payChoices: PayChoice[];
+  payChoice: string | null;
+  onPayChoice: (coinType: string) => void;
 }
 
 export function SpawnSheet(props: SpawnSheetProps) {
@@ -48,7 +54,7 @@ export function SpawnSheet(props: SpawnSheetProps) {
   else action = "Mint this public photo";
 
   return (
-    <section className={`sheet${selected ? " is-open" : ""}`} aria-label="Nearby Yetis">
+    <section className={`sheet${selected ? " is-open" : ""}${props.photoUrl ? " has-photo" : ""}`} aria-label="Nearby Yetis">
       {selected ? (
         <div className="sheet-detail cabinet">
           <div className="cabinet-yeti">
@@ -90,11 +96,8 @@ export function SpawnSheet(props: SpawnSheetProps) {
                 <p className="status">Preparing a private proof on this phone…</p>
               ) : null}
               {props.proofStatus === "ready" && inRange ? (
-                <p className="status ready">Proof ready. Photograph the Yeti, then mint the picture.</p>
+                <p className="status">Photograph the Yeti, then mint the picture.</p>
               ) : null}
-              <button type="button" className="text-button look" onClick={props.onLook}>
-                Look at this Yeti
-              </button>
               {props.note ? <p className="status">{props.note}</p> : null}
             </div>
           )}
@@ -113,25 +116,44 @@ export function SpawnSheet(props: SpawnSheetProps) {
             {props.catchState === "caught" && props.txDigest ? (
               <div className="mint-success">
                 <p className="mint-success-title">Photo minted</p>
-                <p className="status">The picture is on Walrus. The Sui {suiConfig.network} page is the receipt, not the picture.</p>
+                <p className="status">The picture is on Walrus. The Sui {getActiveNetwork()} page is the receipt, not the picture.</p>
                 {props.photoBlobId ? (
-                  <a className="caught" href={photoPageUrl(props.photoBlobId)} target="_blank" rel="noreferrer">
+                  <a className="caught" href={photoPageUrl(props.photoBlobId, getActiveNetwork())} target="_blank" rel="noreferrer">
                     View the photo
                   </a>
                 ) : null}
-                <a className="photo-receipt" href={explorerTxUrl(props.txDigest)} target="_blank" rel="noreferrer">
+                <a className="photo-receipt" href={explorerTxUrl(props.txDigest, getActiveNetwork())} target="_blank" rel="noreferrer">
                   View the transaction
                 </a>
               </div>
             ) : (
+              <>
+                {props.payRequired && props.payChoices.length === 0 ? (
+                  <p className="status">None of the coins in this wallet cover the photo fee.</p>
+                ) : null}
+                {props.payChoices.length > 0 ? (
+                  <div className="pay-choices" role="group" aria-label="Coin that pays the photo fee">
+                    {props.payChoices.map((choice) => (
+                      <button
+                        key={choice.coinType}
+                        type="button"
+                        className={`chip${choice.coinType === props.payChoice ? " is-on" : ""}`}
+                        onClick={() => props.onPayChoice(choice.coinType)}
+                      >
+                        {formatRaw(BigInt(choice.amount), choice.decimals, choice.symbol)}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
               <button
                 type="button"
                 className="catch"
-                disabled={busy || props.catchState === "caught" || !inRange || (Boolean(props.photoName) && !readyToMint)}
+                disabled={busy || props.catchState === "caught" || !inRange || (Boolean(props.photoName) && !readyToMint) || (props.payRequired && !props.payChoice)}
                 onClick={props.photoName ? props.onCatch : props.onLook}
               >
                 {action}
               </button>
+              </>
             )}
           </div>
           </div>

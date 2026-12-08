@@ -1,6 +1,7 @@
 "use client";
 
 import type { OwnedPhoto } from "../lib/sui/collection";
+import { getActiveNetwork } from "../lib/sui/activeNetwork";
 import { photoPageUrl } from "../lib/walrus/client";
 
 interface CollectionDrawerProps {
@@ -29,9 +30,9 @@ export function CollectionDrawer({ open, photos, loading, error, onClose }: Coll
       <ul>
         {photos.map((photo) => (
           <li key={photo.objectId}>
-            <a href={photo.walrusBlobId ? photoPageUrl(photo.walrusBlobId) : undefined} target="_blank" rel="noreferrer">
+            <a href={photo.walrusBlobId ? photoPageUrl(photo.walrusBlobId, getActiveNetwork()) : undefined} target="_blank" rel="noreferrer">
               {photo.walrusBlobId ? (
-                <img src={photoPageUrl(photo.walrusBlobId)} alt="" />
+                <img src={photoPageUrl(photo.walrusBlobId, getActiveNetwork())} alt="" />
               ) : (
                 <div className={`portrait rarity-${photo.rarity.toLowerCase()}`} aria-hidden>
                   Y
