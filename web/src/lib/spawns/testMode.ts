@@ -1,2 +1,2 @@
-/** Temporary. Set this to false to place Yetis at real public places again. */
-export const TEST_YETI_AT_PLAYER = true;
+/** Set this to true to pin one Yeti on the player. False places Yetis at public places. */
+export const TEST_YETI_AT_PLAYER = false;
