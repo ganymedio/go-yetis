@@ -209,13 +209,57 @@ export interface OsmArea {
   parks: ParkArea[];
 }
 
+/** Past the tile edge, so a park within the 800m reach is still downloaded. */
+export const SEARCH_MARGIN_DEGREES = 0.015;
+
+export function searchBbox(tileLat: number, tileLon: number): string {
+  const south = (tileLat - SEARCH_MARGIN_DEGREES).toFixed(4);
+  const west = (tileLon - SEARCH_MARGIN_DEGREES).toFixed(4);
+  const north = (tileLat + SEARCH_MARGIN_DEGREES).toFixed(4);
+  const east = (tileLon + SEARCH_MARGIN_DEGREES).toFixed(4);
+  return `${south},${west},${north},${east}`;
+}
+
+function elementPoint(element: OsmElement): OsmPoint | null {
+  if (element.lat !== undefined && element.lon !== undefined) return { lat: element.lat, lon: element.lon };
+  if (element.center) return element.center;
+  const ring = parkRings(element)[0];
+  if (!ring || ring.length === 0) return null;
+  const lon = ring.reduce((sum, point) => sum + point[0], 0) / ring.length;
+  const lat = ring.reduce((sum, point) => sum + point[1], 0) / ring.length;
+  return { lat, lon };
+}
+
+const OVERPASS_TIMEOUT_MS = 6000;
+
+async function overpassElements(query: string, fetchImpl: typeof fetch): Promise<OsmElement[]> {
+  const attempts = OVERPASS_ENDPOINTS.map(async (endpoint) => {
+    const response = await fetchImpl(endpoint, {
+      method: "POST",
+      body: `data=${encodeURIComponent(query)}`,
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      signal: AbortSignal.timeout(OVERPASS_TIMEOUT_MS),
+    });
+    if (!response.ok) throw new Error(String(response.status));
+    const json = (await response.json()) as { elements?: OsmElement[] };
+    const elements = json.elements ?? [];
+    if (elements.length === 0) throw new Error("empty");
+    return elements;
+  });
+  try {
+    return await Promise.any(attempts);
+  } catch {
+    return [];
+  }
+}
+
 export async function fetchPublicOsmSpots(
   tileLat: number,
   tileLon: number,
   cache: SpotCache = browserCache(),
   fetchImpl: typeof fetch = fetch,
 ): Promise<OsmArea> {
-  const cacheKey = `goyetis_osm_v2_${tileLat.toFixed(2)}_${tileLon.toFixed(2)}`;
+  const cacheKey = `goyetis_osm_v3_${tileLat.toFixed(2)}_${tileLon.toFixed(2)}`;
   const cached = cache.get(cacheKey);
   if (cached) {
     const parsed = JSON.parse(cached) as { timestamp: number; spots: PublicSpot[]; parks?: ParkArea[] };
@@ -224,75 +268,60 @@ export async function fetchPublicOsmSpots(
     }
   }
 
-  const south = (tileLat - 0.005).toFixed(4);
-  const west = (tileLon - 0.005).toFixed(4);
-  const north = (tileLat + 0.005).toFixed(4);
-  const east = (tileLon + 0.005).toFixed(4);
-  const bbox = `${south},${west},${north},${east}`;
-  const query = `
-    [out:json][timeout:8];
+  const bbox = searchBbox(tileLat, tileLon);
+  const elements = await overpassElements(
+    `
+    [out:json][timeout:5];
     (
       node["leisure"~"park|playground|garden"]["access"!~"private|no"](${bbox});
       way["leisure"~"park|playground|garden"]["access"!~"private|no"](${bbox});
       node["amenity"~"cafe|library|fountain"]["access"!~"private|no"](${bbox});
       node["tourism"~"artwork|viewpoint|museum"]["access"!~"private|no"](${bbox});
-      way["highway"~"footway|pedestrian|cycleway"]["access"!~"private|no"](${bbox});
     );
-    out center 40;
-    way["leisure"~"park|playground|garden"]["access"!~"private|no"](${bbox});
-    out geom;
-  `;
+    out center;
+    `,
+    fetchImpl,
+  );
+  const seen = new Set<string>();
+  const merged = elements.filter((element) => {
+    const key = `${element.type ?? "x"}:${element.id ?? ""}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  const spots = merged
+    .map((element): PublicSpot | null => {
+      const point = elementPoint(element);
+      if (!point) return null;
+      const leisure = element.tags?.leisure;
+      const isPark = leisure !== undefined && PARK_LEISURE.test(leisure);
+      const label = element.tags?.name || leisure || element.tags?.amenity || element.tags?.tourism || "Public walkway";
+      return {
+        lat: point.lat,
+        lon: point.lon,
+        label,
+        osmId: element.id,
+        parkOsmId: isPark ? element.id : undefined,
+      };
+    })
+    .filter((spot): spot is PublicSpot => spot !== null);
+  const parks = merged
+    .map((element): ParkArea | null => {
+      if (element.id === undefined) return null;
+      const rings = parkRings(element).filter((ring) => ring.length >= 4);
+      if (rings.length === 0) return null;
+      return { osmId: element.id, rings };
+    })
+    .filter((park): park is ParkArea => park !== null);
 
-  for (const endpoint of OVERPASS_ENDPOINTS) {
+  if (spots.length > 0 || parks.length > 0) {
     try {
-      const response = await fetchImpl(endpoint, {
-        method: "POST",
-        body: `data=${encodeURIComponent(query)}`,
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        signal: AbortSignal.timeout(8000),
-      });
-      if (!response.ok) continue;
-      const json = (await response.json()) as { elements?: OsmElement[] };
-      const elements = json.elements ?? [];
-      const spots = elements
-        .map((element): PublicSpot | null => {
-          const lat = element.lat ?? element.center?.lat;
-          const lon = element.lon ?? element.center?.lon;
-          if (lat === undefined || lon === undefined) return null;
-          const leisure = element.tags?.leisure;
-          const isPark = leisure !== undefined && PARK_LEISURE.test(leisure);
-          const label = element.tags?.name || leisure || element.tags?.amenity || element.tags?.tourism || "Public walkway";
-          return {
-            lat,
-            lon,
-            label,
-            osmId: element.id,
-            parkOsmId: isPark ? element.id : undefined,
-          };
-        })
-        .filter((spot): spot is PublicSpot => spot !== null);
-      const parks = elements
-        .map((element): ParkArea | null => {
-          if (element.id === undefined) return null;
-          const rings = parkRings(element).filter((ring) => ring.length >= 4);
-          if (rings.length === 0) return null;
-          return { osmId: element.id, rings };
-        })
-        .filter((park): park is ParkArea => park !== null);
-
-      if (spots.length > 0) {
-        try {
-          cache.set(cacheKey, JSON.stringify({ timestamp: Date.now(), spots, parks }));
-        } catch {
-          // A full park outline can exceed the browser's storage quota. The map still draws it this session.
-        }
-        return { spots, parks };
-      }
+      cache.set(cacheKey, JSON.stringify({ timestamp: Date.now(), spots, parks }));
     } catch {
-      // Try the next Overpass mirror.
+      // A full park outline can exceed the browser's storage quota. The map still draws it this session.
     }
   }
-  return { spots: [], parks: [] };
+  return { spots, parks };
 }
 
 export async function getHourlyPublicYetis(
@@ -304,17 +333,9 @@ export async function getHourlyPublicYetis(
   const tileLon = Math.round(player.lon * 100) / 100;
   const hour = hourBucket(now);
   const { spots, parks } = await fetchPublicOsmSpots(tileLat, tileLon, cache);
-  if (spots.length >= 3) {
-    const spawns = ensureNearbyYeti(
-      selectPublicSpawns(spots, tileLat, tileLon, hour),
-      spots,
-      parks,
-      player,
-      hour,
-    );
-    return { spawns, parks: parksWithYetis(spawns, parks) };
-  }
-  const spawns = ensureNearbyYeti(fallbackSpawns(player, hour), spots, parks, player, hour);
+  const hourly =
+    spots.length > 0 ? selectPublicSpawns(spots, tileLat, tileLon, hour) : fallbackSpawns(player, hour);
+  const spawns = ensureNearbyYeti(hourly, spots, parks, player, hour);
   return { spawns, parks: parksWithYetis(spawns, parks) };
 }
 
@@ -463,6 +484,32 @@ export function ensureNearbyYeti(
       : fallbackSpawns(player, hour)[0];
     const tagged = spot?.parkOsmId === undefined ? extra : { ...extra, parkOsmId: spot.parkOsmId };
     next = withSpawn(next, tagged, player, park);
+  }
+
+  const parkSpot = spots.reduce<PublicSpot | null>((nearest, candidate) => {
+    if (candidate.parkOsmId === undefined) return nearest;
+    if (!nearest) return candidate;
+    return getDistanceMeters(player, candidate) < getDistanceMeters(player, nearest) ? candidate : nearest;
+  }, null);
+  if (
+    parkSpot?.parkOsmId !== undefined &&
+    getDistanceMeters(player, parkSpot) <= PARK_REACH_METERS &&
+    next.every(
+      (spawn) => spawn.parkOsmId !== parkSpot.parkOsmId && getDistanceMeters(spawn, parkSpot) >= 40,
+    )
+  ) {
+    const placed = {
+      ...placeMystic(
+        Number(parkSpot.lat.toFixed(6)),
+        Number(parkSpot.lon.toFixed(6)),
+        hour,
+        next.length + 30,
+        parkSpot.label,
+        true,
+      ),
+      parkOsmId: parkSpot.parkOsmId,
+    };
+    next = withSpawn(next, placed, player, park);
   }
 
   return next;

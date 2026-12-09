@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { chainLines, ensureNearbyYeti, parksWithYetis, pointInRing, selectPublicSpawns } from "./publicSpawner";
+import {
+  chainLines,
+  ensureNearbyYeti,
+  fetchPublicOsmSpots,
+  parksWithYetis,
+  pointInRing,
+  searchBbox,
+  selectPublicSpawns,
+} from "./publicSpawner";
 import type { ParkArea, PublicSpot, YetiSpawn } from "./types";
 
 const spots: PublicSpot[] = [
@@ -8,6 +16,47 @@ const spots: PublicSpot[] = [
   { lat: 40.78, lon: -73.967, label: "Path" },
   { lat: 40.783, lon: -73.964, label: "Fountain" },
 ];
+
+describe("searchBbox", () => {
+  it("includes a park that sits just past the one-kilometer tile", () => {
+    const [south, , north] = searchBbox(42.4, -72.53).split(",").map(Number);
+    expect(south).toBeLessThan(42.395);
+    expect(north).toBeGreaterThan(42.412);
+  });
+});
+
+describe("fetchPublicOsmSpots", () => {
+  it("keeps the park when the other places request fails", async () => {
+    let calls = 0;
+    const fetchImpl = async () => {
+      calls += 1;
+      if (calls > 1) throw new Error("places unavailable");
+      return new Response(
+        JSON.stringify({
+          elements: [
+            {
+              type: "way",
+              id: 7,
+              tags: { leisure: "park", name: "Mill River Recreation Area" },
+              center: { lat: 42.412, lon: -72.527 },
+              geometry: [
+                { lon: -72.529, lat: 42.411 },
+                { lon: -72.525, lat: 42.411 },
+                { lon: -72.525, lat: 42.414 },
+                { lon: -72.529, lat: 42.414 },
+                { lon: -72.529, lat: 42.411 },
+              ],
+            },
+          ],
+        }),
+      );
+    };
+    const area = await fetchPublicOsmSpots(42.4, -72.53, { get: () => null, set: () => undefined }, fetchImpl);
+    expect(area.parks.map((park) => park.osmId)).toEqual([7]);
+    expect(area.spots[0]?.label).toBe("Mill River Recreation Area");
+    expect(area.spots[0]?.parkOsmId).toBe(7);
+  });
+});
 
 describe("selectPublicSpawns", () => {
   it("picks the same public places for the same hour", () => {
@@ -131,6 +180,18 @@ describe("ensureNearbyYeti", () => {
     const spawned = ensureNearbyYeti([west, east], [], [park], player, 10);
     const inPark = spawned.filter((spawn) => pointInRing(spawn.lon, spawn.lat, park.rings[0]));
     expect(inPark.map((spawn) => spawn.id).sort()).toEqual([1, 2]);
+  });
+
+  it("puts a Yeti on the nearest park center within reach", () => {
+    const parkSpot: PublicSpot = {
+      lat: 42.412,
+      lon: -72.527,
+      label: "Mill River Recreation Area",
+      osmId: 7,
+      parkOsmId: 7,
+    };
+    const spawned = ensureNearbyYeti([far], [parkSpot], [], player, 10);
+    expect(spawned.some((spawn) => spawn.parkOsmId === 7 && spawn.lat === 42.412)).toBe(true);
   });
 
   it("can place more than one Yeti in the park when several places are there", () => {
