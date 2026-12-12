@@ -191,7 +191,7 @@ If publish or the register call fails because the gas budget is too high for the
 cp web/.env.example web/.env.local
 ```
 
-Open `web/.env.local` and set the network and the two ids from step 8. Leave the Walrus lines unset. The photo is stored on the Walrus network that matches `NEXT_PUBLIC_SUI_NETWORK`.
+Open `web/.env.local` and set the network and the two ids from step 8. The photo is stored on the Walrus network that matches the network selected on the page.
 
 ```
 NEXT_PUBLIC_SUI_NETWORK=testnet
@@ -201,7 +201,7 @@ NEXT_PUBLIC_REGISTRY_ID=0xYOUR_REGISTRY_ID
 
 `pnpm dev` builds the testnet site. `pnpm dev:mainnet` builds the mainnet site. Each site needs the package and registry published on that network. A testnet package id will not mint on the mainnet site.
 
-The page in the browser does not call the public Sui JSON-RPC URL. That endpoint no longer answers browser requests. The page posts to `/api/sui` on this site, and that route talks to the fullnode over gRPC. Photo bytes are not stored on the site. `/api/photo/<blob-id>` downloads the file from the Walrus aggregator for this network and returns it as a JPEG so the browser can show it.
+The page in the browser does not call the public Sui JSON-RPC URL. That endpoint no longer answers browser requests. The page talks to the fullnode over gRPC. Photo bytes are not stored on the site. The page downloads each photo from the Walrus aggregator for this network and shows it as a JPEG.
 
 While `TEST_YETI_AT_PLAYER` is `true` in `web/src/lib/spawns/testMode.ts`, the map shows one Yeti on the player's location. Set it to `false` to place Yetis at public places again.
 
@@ -251,7 +251,7 @@ On the phone, allow location. Tap a Yeti, then **Take a photo**, and allow the c
 6. Tap **Mint this public photo**. The wallet asks you to sign a second time. That signature is the mint. The button then says it is saving the photo to Walrus, then minting it. The mint does not run if Walrus does not take the file, or if the file still has camera metadata.
 7. A successful mint replaces the mint button with **View the photo** and **View the transaction**. **View the photo** opens the picture. **View the transaction** opens the Sui receipt. Tap **Photos** to see every photo this wallet has minted.
 
-The page has a Testnet / Mainnet switch. Testnet uploads go to the public Walrus publisher, which pays the WAL. Mainnet uploads go to the publisher in `WALRUS_MAINNET_PUBLISHER`, which you fund with WAL. Players do not hold WAL.
+The page has a Testnet / Mainnet switch. Testnet uploads go to the public Walrus publisher, which pays the WAL. Mainnet uploads are signed by the connected wallet, which pays WAL. There is no publisher token.
 
 On mainnet, `NEXT_PUBLIC_STORAGE_FEE_MIST` is the SUI value of that storage. The mint sends that value to `NEXT_PUBLIC_TREASURY_ADDRESS` in SUI, USDC, USDT, or another coin in the wallet that the market prices at least that high. The player's wallet also pays the mint gas. The transaction reserves 0.05 SUI for gas. Testnet does not charge the storage fee.
 
@@ -269,11 +269,11 @@ Point the camera at the Yeti's spot and its artwork appears there. Turn away and
 
 Minting publishes that picture after you have seen it. The phone checks that you are close enough. Walrus stores the JPEG. Sui stores a `YetiPhoto` object with the Walrus id, the JPEG hash, and which Mystic Yeti was in the picture. The transaction does not carry your coordinates or the coordinates of the spot. You do not receive a new Yeti, and the original stays with its owner.
 
-**View the photo** and each row in **Photos** open `/api/photo/<blob-id>` on this site. That address is not a stored copy. The site fetches `https://aggregator.walrus-testnet.walrus.space/v1/blobs/<blob-id>` on a testnet build, or the mainnet aggregator on a mainnet build, and sends the bytes back as a JPEG. Anyone with the blob id can fetch the same file from Walrus. The picture can still show the street and the people in it.
+**View the photo** and each row in **Photos** load the JPEG from the Walrus aggregator. On a testnet build that is `https://aggregator.walrus-testnet.walrus.space/v1/blobs/<blob-id>`. A mainnet build uses the mainnet aggregator. Anyone with the blob id can fetch the same file from Walrus. The picture can still show the street and the people in it.
 
 The map tiles and the place search see a rough area around you and your IP address. They do not receive a precise GPS point.
 
-The Testnet / Mainnet switch is on the page. Tap **Wallet**. On a phone, tap **Open in Slush**, then connect. On a computer, connect Slush or a wallet extension. Connecting does not mint. The mint is the later signature. On mainnet the mint also asks which coin pays the photo fee. SUI, USDC, USDT, and any other coin the wallet holds that is worth at least the fee can pay it. The reserved gas is 0.05 SUI, separate from that fee.
+The Testnet / Mainnet switch is on the page. Tap **Wallet**. On a phone, tap **Open in Slush**, then connect. On a computer, connect Slush or a wallet extension. Connecting does not mint. The mint is the later signature. On mainnet the wallet also pays WAL to store the photo, and the mint asks which coin pays the photo fee. SUI, USDC, USDT, and any other coin the wallet holds that is worth at least the fee can pay it. The reserved gas is 0.05 SUI, separate from that fee.
 
 You do not install Node, circom, or Sui. You do not build proof files or publish a contract.
 
@@ -284,3 +284,29 @@ Before the picture is uploaded, the page asks Sui to dry-run `assert_clean_commi
 The mint transaction then carries those same bytes. `mint_photo` runs the same scan before it creates the photo object. A rejection aborts the transaction, so no photo object is created.
 
 The JPEG also has to fit in the transaction as a pure argument, so the page shrinks the redrawn file until it is at most 15 KB. The camera metadata is in the header, and the scan sees the whole file.
+
+## Host the site on Walrus
+
+A Walrus Site is a static directory. `site-builder` uploads each file as a quilt patch and writes a Sui site object that maps the path to that id. A portal reads the object and serves the files. The site object id stays put. A new build replaces the quilt patch ids.
+
+The game is a static site. The browser talks to Sui over gRPC, uploads a testnet photo to the public Walrus publisher, and on mainnet the connected wallet pays WAL through the upload relay. There is no server and no publisher token in the site.
+
+Build the files, then point `site-builder` at that directory:
+
+```bash
+pnpm --filter web build
+```
+
+`web/out` has `index.html` at the root. The build writes `web/out/ws-resources.json` from `web/csp.mjs`. That file is configuration for the builder. It is not uploaded. It sends every path to `index.html` and attaches the page headers. If `web/ws-resources.json` or a previous `web/out/ws-resources.json` has an `objectId`, the build keeps it so the next deploy updates the same site.
+
+Install `site-builder` from the Walrus docs, then:
+
+```bash
+site-builder --context=testnet deploy --epochs 5 web/out
+```
+
+The command prints a quilt patch id for each file and saves the site object id. Those patch ids are the code. Compare them with the ids on the site object. Matching ids means the portal is still serving that upload.
+
+There is no public testnet portal. You browse a testnet site through a portal you run. A mainnet site on `https://wal.app` also needs a SuiNS name on the site object. The deploy spends WAL. A testnet epoch is one day.
+
+`packages/freeze` describes this record. The `freeze` command in that package uploads a file list and compares an ordinary server. It is not the site deploy.

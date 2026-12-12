@@ -25,7 +25,11 @@ interface OsmElement {
   members?: { role?: string; geometry?: OsmPoint[] }[];
 }
 
-const PARK_LEISURE = /^(park|playground|garden)$/;
+const PARK_LEISURE = /^(park|playground|garden|recreation_ground|nature_reserve|dog_park)$/;
+const MIN_YETIS = 5;
+const MAX_YETIS = 10;
+/** Skip another spot this close once five Yetis are already placed. */
+const SPREAD_METERS = 250;
 
 export interface SpotCache {
   get(key: string): string | null;
@@ -63,23 +67,60 @@ export function spawnId(lat: number, lon: number, hour: number, index: number): 
   return mixed;
 }
 
+function yetiTarget(tileLat: number, tileLon: number, hour: number, available: number): number {
+  if (available <= 0) return 0;
+  const roll = seededRandom(tileLat * 1000 + tileLon * 1000 + hour + 17);
+  const wanted = MIN_YETIS + Math.floor(roll * (MAX_YETIS - MIN_YETIS + 1));
+  return Math.min(wanted, available);
+}
+
+function farthestIndex(chosen: PublicSpot[], pool: PublicSpot[], salt: number): number {
+  let best = 0;
+  let bestScore = -1;
+  for (let index = 0; index < pool.length; index += 1) {
+    const spot = pool[index];
+    const nearest = chosen.reduce(
+      (min, placed) => Math.min(min, getDistanceMeters(placed, spot)),
+      Number.POSITIVE_INFINITY,
+    );
+    const score = nearest + seededRandom(salt + index);
+    if (score > bestScore) {
+      bestScore = score;
+      best = index;
+    }
+  }
+  return best;
+}
+
+/** Five to ten public places for the hour, with a park kept in the set and the rest spaced apart. */
 export function selectPublicSpawns(
   spots: PublicSpot[],
   tileLat: number,
   tileLon: number,
   hour: number,
 ): YetiSpawn[] {
-  const count = Math.min(5, spots.length);
-  const chosen = new Set<number>();
-  let attempt = 0;
-  while (chosen.size < count && attempt < 40) {
-    const rand = seededRandom(tileLat * 1000 + tileLon * 1000 + hour + attempt);
-    chosen.add(Math.floor(rand * spots.length));
-    attempt += 1;
+  const count = yetiTarget(tileLat, tileLon, hour, spots.length);
+  const salt = tileLat * 1000 + tileLon * 1000 + hour;
+  const parks = spots.filter((spot) => spot.parkOsmId !== undefined);
+  const pool = spots.slice();
+  const chosen: PublicSpot[] = [];
+  if (parks.length > 0) {
+    const park = parks[Math.floor(seededRandom(salt + 3) * parks.length)];
+    chosen.push(park);
+    const removeAt = pool.indexOf(park);
+    if (removeAt >= 0) pool.splice(removeAt, 1);
+  }
+  while (chosen.length < count && pool.length > 0) {
+    const index = farthestIndex(chosen, pool, salt + chosen.length * 100);
+    const nearest =
+      chosen.length === 0
+        ? Number.POSITIVE_INFINITY
+        : chosen.reduce((min, placed) => Math.min(min, getDistanceMeters(placed, pool[index])), Number.POSITIVE_INFINITY);
+    if (nearest < SPREAD_METERS && chosen.length >= MIN_YETIS) break;
+    chosen.push(pool.splice(index, 1)[0]);
   }
 
-  return Array.from(chosen).map((spotIndex, index) => {
-    const spot = spots[spotIndex];
+  return chosen.map((spot, index) => {
     const lat = Number(spot.lat.toFixed(6));
     const lon = Number(spot.lon.toFixed(6));
     const spawn = placeMystic(lat, lon, hour, index, spot.label, true);
@@ -209,8 +250,8 @@ export interface OsmArea {
   parks: ParkArea[];
 }
 
-/** Past the tile edge, so a park within the 800m reach is still downloaded. */
-export const SEARCH_MARGIN_DEGREES = 0.015;
+/** Past the tile edge, so parks a short walk away are still downloaded. */
+export const SEARCH_MARGIN_DEGREES = 0.03;
 
 export function searchBbox(tileLat: number, tileLon: number): string {
   const south = (tileLat - SEARCH_MARGIN_DEGREES).toFixed(4);
@@ -230,7 +271,7 @@ function elementPoint(element: OsmElement): OsmPoint | null {
   return { lat, lon };
 }
 
-const OVERPASS_TIMEOUT_MS = 6000;
+const OVERPASS_TIMEOUT_MS = 12000;
 
 async function overpassElements(query: string, fetchImpl: typeof fetch): Promise<OsmElement[]> {
   const attempts = OVERPASS_ENDPOINTS.map(async (endpoint) => {
@@ -259,7 +300,7 @@ export async function fetchPublicOsmSpots(
   cache: SpotCache = browserCache(),
   fetchImpl: typeof fetch = fetch,
 ): Promise<OsmArea> {
-  const cacheKey = `goyetis_osm_v3_${tileLat.toFixed(2)}_${tileLon.toFixed(2)}`;
+  const cacheKey = `goyetis_osm_v4_${tileLat.toFixed(2)}_${tileLon.toFixed(2)}`;
   const cached = cache.get(cacheKey);
   if (cached) {
     const parsed = JSON.parse(cached) as { timestamp: number; spots: PublicSpot[]; parks?: ParkArea[] };
@@ -271,14 +312,17 @@ export async function fetchPublicOsmSpots(
   const bbox = searchBbox(tileLat, tileLon);
   const elements = await overpassElements(
     `
-    [out:json][timeout:5];
+    [out:json][timeout:12];
     (
-      node["leisure"~"park|playground|garden"]["access"!~"private|no"](${bbox});
-      way["leisure"~"park|playground|garden"]["access"!~"private|no"](${bbox});
-      node["amenity"~"cafe|library|fountain"]["access"!~"private|no"](${bbox});
-      node["tourism"~"artwork|viewpoint|museum"]["access"!~"private|no"](${bbox});
+      node["leisure"~"^(park|playground|garden|recreation_ground|nature_reserve|dog_park)$"]["access"!~"private|no"](${bbox});
+      way["leisure"~"^(park|playground|garden|recreation_ground|nature_reserve|dog_park)$"]["access"!~"private|no"](${bbox});
+      relation["leisure"~"^(park|playground|garden|recreation_ground|nature_reserve|dog_park)$"]["access"!~"private|no"](${bbox});
+      node["amenity"~"^(cafe|library|fountain)$"]["access"!~"private|no"](${bbox});
+      way["amenity"~"^(cafe|library|fountain)$"]["access"!~"private|no"](${bbox});
+      node["tourism"~"^(artwork|viewpoint|museum)$"]["access"!~"private|no"](${bbox});
+      way["tourism"~"^(artwork|viewpoint|museum)$"]["access"!~"private|no"](${bbox});
     );
-    out center;
+    out geom;
     `,
     fetchImpl,
   );
@@ -295,7 +339,7 @@ export async function fetchPublicOsmSpots(
       if (!point) return null;
       const leisure = element.tags?.leisure;
       const isPark = leisure !== undefined && PARK_LEISURE.test(leisure);
-      const label = element.tags?.name || leisure || element.tags?.amenity || element.tags?.tourism || "Public walkway";
+      const label = element.tags?.name || leisure || element.tags?.amenity || element.tags?.tourism || "Public place";
       return {
         lat: point.lat,
         lon: point.lon,
@@ -413,7 +457,7 @@ function withSpawn(
 ): YetiSpawn[] {
   if (spawns.some((spawn) => getDistanceMeters(spawn, extra) < 40)) return spawns;
   const next = [...spawns, extra];
-  while (next.length > 5) {
+  while (next.length > MAX_YETIS) {
     let farthest = -1;
     for (let index = 0; index < next.length; index += 1) {
       if (next[index] === extra) continue;

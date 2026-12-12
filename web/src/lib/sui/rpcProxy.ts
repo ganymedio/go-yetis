@@ -338,7 +338,16 @@ async function handle(method: string, params: unknown[], network: SuiNetworkName
     if (!raw?.length) throw new Error(`Sui returned no effects for this transaction. ${explorerTxUrl(digest)}`);
     return { digest, rawEffects: Array.from(raw) };
   }
-  throw new Error(`Sui method ${method} is not available on the public testnet.`);
+  throw new Error(`Sui method ${method} is not available on the public fullnode.`);
+}
+
+export async function callSui(method: string, params: unknown[], network: SuiNetworkName = suiConfig.network): Promise<unknown> {
+  try {
+    return await handle(method, params, resolveSuiNetwork(network));
+  } catch (error) {
+    const rawMessage = error instanceof Error ? error.message : "Sui request failed";
+    throw new Error(decodeRpcMessage(rawMessage));
+  }
 }
 
 export async function proxySuiRpc(body: string, network: SuiNetworkName = suiConfig.network): Promise<{ status: number; payload: unknown }> {

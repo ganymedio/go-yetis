@@ -2,7 +2,7 @@
 
 This file is the original design note. The running game is described in [README.md](README.md). Where they differ, the README is current.
 
-The shipped loop is: precise location, a 98-foot catch, a photo of a mainnet Mystic Yeti, a Walrus upload of the redrawn JPEG (at most 15 KB, no EXIF), and a Sui `YetiPhoto` that stores the blob id. The browser reaches Sui through `/api/sui`. `/api/photo/<blob-id>` fetches the file from the Walrus aggregator and returns it as a JPEG. The site does not keep a copy. The mint reserves 0.05 SUI and can be paid from the wallet's address balance. There is no zkLogin guest wallet and no judge walk simulator. `TEST_YETI_AT_PLAYER` in `web/src/lib/spawns/testMode.ts` places one Yeti on the player until it is set to `false`.
+The shipped loop is: precise location, a 98-foot catch, a photo of a mainnet Mystic Yeti, a Walrus upload of the redrawn JPEG (at most 15 KB, no EXIF), and a Sui `YetiPhoto` that stores the blob id. The browser reaches Sui over gRPC. Photos are fetched from the Walrus aggregator and shown as JPEGs. The site does not keep a copy. The mint reserves 0.05 SUI and can be paid from the wallet's address balance. There is no zkLogin guest wallet and no judge walk simulator. `TEST_YETI_AT_PLAYER` in `web/src/lib/spawns/testMode.ts` places one Yeti on the player until it is set to `false`.
 
 **Overview:** *Go Yetis* is a true *Pokémon GO*-style, location-based Progressive Web App (PWA) built on **Sui** and **Walrus** for Lofi The Yeti's CLAY Hackathon Season 3. Players physically walk around their real-world neighborhood using live GPS to discover, catch, and collect Yetis spawned on verified public spaces—while zero-backend **Walrus Sites** hosting and client-side **Zero-Knowledge (ZK) proximity proofs** verified natively in **Sui Move** guarantee their GPS coordinates never leave their device.
 
@@ -1159,10 +1159,12 @@ pnpm run build
 
 ### 3. Publish to Walrus Sites & Reproducible Code Audit
 
+The page is a static Vite build. Walrus Sites serve that directory. The browser calls the Sui fullnode over gRPC, the Walrus publisher or upload relay, and the aggregator. The static export directory is `web/out`, and `web/out/ws-resources.json` is the builder config. It is not uploaded.
+
 ```bash
-# Publish ./out directory (including /zk/proximity.wasm & .zkey) to Walrus Sites
-site-builder publish ./out --epochs 5
+site-builder --context=testnet deploy --epochs 5 web/out
 ```
 
-1. **Zero-Backend Proof:** The `Content-Security-Policy` header in `ws-resources.json` physically prevents the browser from sending GPS coordinates to any external analytics or tracking server.
-2. **Reproducible Build Audit:** Any player or judge can clone the open-source repo, run `pnpm run build`, and compare `walrus blob-id ./out/index.html` against the live on-chain **Walrus Site Object** for `goyetis.walrus.site` to mathematically verify that the live code matches the clean repository.
+The command prints a quilt patch id for each file and keeps the Sui site object. A later deploy deletes those ids and writes new ones. The object id does not change. The patch ids are the code. Compare the ids on the site object with the ids from the deploy you trust.
+
+There is no public testnet portal. Mainnet browsing at `https://wal.app` needs a SuiNS name on the site object. The current README section "Host the site on Walrus" is the procedure.

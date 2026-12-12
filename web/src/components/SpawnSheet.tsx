@@ -5,7 +5,7 @@ import { mysticArtSrc } from "../lib/mystic/collection";
 import { getActiveNetwork } from "../lib/sui/activeNetwork";
 import { formatRaw, type PayChoice } from "../lib/sui/coinValue";
 import { explorerTxUrl } from "../lib/sui/config";
-import { photoPageUrl } from "../lib/walrus/client";
+import { ViewWalrusPhoto } from "./WalrusPhoto";
 import { CATCH_RADIUS_METERS } from "../lib/zk/encode";
 import { formatFeet } from "../lib/geo/distance";
 import type { YetiSpawn } from "../lib/spawns/types";
@@ -117,11 +117,7 @@ export function SpawnSheet(props: SpawnSheetProps) {
               <div className="mint-success">
                 <p className="mint-success-title">Photo minted</p>
                 <p className="status">The picture is on Walrus. The Sui {getActiveNetwork()} page is the receipt, not the picture.</p>
-                {props.photoBlobId ? (
-                  <a className="caught" href={photoPageUrl(props.photoBlobId, getActiveNetwork())} target="_blank" rel="noreferrer">
-                    View the photo
-                  </a>
-                ) : null}
+                {props.photoBlobId ? <ViewWalrusPhoto blobId={props.photoBlobId} /> : null}
                 <a className="photo-receipt" href={explorerTxUrl(props.txDigest, getActiveNetwork())} target="_blank" rel="noreferrer">
                   View the transaction
                 </a>

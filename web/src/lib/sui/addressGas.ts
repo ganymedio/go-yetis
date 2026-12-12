@@ -1,6 +1,7 @@
 import type { Transaction } from "@mysten/sui/transactions";
 import { getActiveNetwork } from "./activeNetwork";
 import { getSuiClient } from "./client";
+import { callSui } from "./rpcProxy";
 
 export interface AddressGasContext {
   epoch: string;
@@ -25,16 +26,11 @@ export function addressGasExpiration(context: AddressGasContext, nonce: number) 
 }
 
 async function addressGasContext(): Promise<AddressGasContext> {
-  const response = await fetch(new URL(`/api/sui?network=${getActiveNetwork()}`, window.location.origin), {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "sui_getAddressGasContext", params: [] }),
-  });
-  const body = (await response.json()) as { result?: AddressGasContext; error?: { message?: string } };
-  if (!body.result?.epoch || !body.result.chainId || !body.result.gasPrice) {
-    throw new Error(body.error?.message ?? "Could not read the current Sui epoch.");
+  const result = (await callSui("sui_getAddressGasContext", [], getActiveNetwork())) as Partial<AddressGasContext>;
+  if (!result.epoch || !result.chainId || !result.gasPrice) {
+    throw new Error("Could not read the current Sui epoch.");
   }
-  return body.result;
+  return { epoch: result.epoch, chainId: result.chainId, gasPrice: result.gasPrice };
 }
 
 /**

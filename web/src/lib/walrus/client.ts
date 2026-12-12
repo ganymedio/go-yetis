@@ -1,3 +1,5 @@
+import type { Transaction } from "@mysten/sui/transactions";
+import { NETWORKS, type SuiNetworkName } from "exifaway/networks";
 import { suiConfig } from "../sui/config";
 
 export const WALRUS_PUBLISHER = suiConfig.walrusPublisher;
@@ -5,12 +7,14 @@ export const WALRUS_AGGREGATOR = suiConfig.walrusAggregator;
 
 export const WALRUS_EPOCHS = 5;
 
-export function walrusBlobUrl(blobId: string): string {
-  return `${WALRUS_AGGREGATOR}/v1/blobs/${encodeURIComponent(blobId)}`;
+export interface WalrusPayer {
+  address: string;
+  submit: (tx: Transaction) => Promise<string>;
 }
 
-export function photoPageUrl(blobId: string, network: "testnet" | "mainnet"): string {
-  return `/api/photo/${encodeURIComponent(blobId)}?network=${network}`;
+export function walrusBlobUrl(blobId: string, network: SuiNetworkName = suiConfig.network): string {
+  const aggregator = network === suiConfig.network ? WALRUS_AGGREGATOR : NETWORKS[network].aggregator;
+  return `${aggregator}/v1/blobs/${encodeURIComponent(blobId)}`;
 }
 
 interface WalrusStoreResponse {
@@ -18,10 +22,19 @@ interface WalrusStoreResponse {
   alreadyCertified?: { blobId?: string };
 }
 
-export async function uploadToWalrus(blob: Blob, network: "testnet" | "mainnet"): Promise<string> {
+export async function uploadToWalrus(blob: Blob, network: SuiNetworkName, payer: WalrusPayer): Promise<string> {
+  if (network === "mainnet") {
+    const { uploadWithWallet } = await import("./walletUpload");
+    return uploadWithWallet(new Uint8Array(await blob.arrayBuffer()), payer);
+  }
+  return publishToTestnet(blob);
+}
+
+async function publishToTestnet(blob: Blob): Promise<string> {
+  const publisher = (suiConfig.network === "testnet" ? WALRUS_PUBLISHER : NETWORKS.testnet.publisher).replace(/\/$/, "");
   let response: Response;
   try {
-    response = await fetch(new URL(`/api/walrus?network=${network}`, window.location.origin), {
+    response = await fetch(`${publisher}/v1/blobs?epochs=${WALRUS_EPOCHS}`, {
       method: "PUT",
       body: blob,
     });
@@ -29,7 +42,7 @@ export async function uploadToWalrus(blob: Blob, network: "testnet" | "mainnet")
     throw new Error("Could not reach Walrus to store the photo.");
   }
   if (!response.ok) {
-    const message = await response.json().catch(() => null) as { error?: string } | null;
+    const message = (await response.json().catch(() => null)) as { error?: string } | null;
     throw new Error(message?.error ?? `Walrus upload failed (${response.status})`);
   }
   const data = (await response.json()) as WalrusStoreResponse;

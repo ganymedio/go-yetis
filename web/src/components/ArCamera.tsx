@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { mysticArtSrc } from "../lib/mystic/collection";
+import { loadMysticArt } from "../lib/mystic/collection";
 import {
   headingFromOrientation,
   pitchFromBeta,
@@ -172,13 +172,19 @@ export function ArCamera({ player, spawn, onCapture, onClose, onError }: ArCamer
   errorRef.current = onError;
 
   useEffect(() => {
+    let cancelled = false;
     artRef.current = null;
     placeRef.current = { cx: 0, footY: 0, size: 0, rotation: 0, ready: false, custom: false };
-    const image = new Image();
-    image.onload = () => {
-      artRef.current = image;
+    void loadMysticArt(spawn.mysticNumber).then((art) => {
+      if (cancelled) return;
+      artRef.current = art.image;
+      if (!art.official) {
+        setStatus("The collection image cannot be copied into the photo, so the local Yeti is used.");
+      }
+    });
+    return () => {
+      cancelled = true;
     };
-    image.src = mysticArtSrc(spawn.mysticNumber);
   }, [spawn.mysticNumber]);
 
   useEffect(() => {

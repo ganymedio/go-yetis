@@ -17,6 +17,7 @@ import { loadOwnedPhotos, type OwnedPhoto } from "../lib/sui/collection";
 import { NetworkSwitch } from "./NetworkSwitch";
 import { getActiveNetwork } from "../lib/sui/activeNetwork";
 import { SUI_TYPE, type PayChoice } from "../lib/sui/coinValue";
+import { loadPayChoices } from "../lib/sui/prices";
 import { getSuiClient } from "../lib/sui/client";
 import { contractConfigured, shortAddress, storageFeeMist } from "../lib/sui/config";
 import { useGameSession } from "../lib/sui/session";
@@ -123,14 +124,8 @@ export function Game() {
     getSuiClient()
       .getAllBalances({ owner: session.address })
       .then(async (balances) => {
-        const response = await fetch(new URL("/api/prices", window.location.origin), {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ feeMist: fee.toString(), coins: balances }),
-        });
-        const body = (await response.json()) as { options?: PayChoice[] };
+        const options = await loadPayChoices(fee, balances);
         if (cancelled) return;
-        const options = body.options ?? [];
         setPayChoices(options);
         setPayChoice((current) => (current && options.some((option) => option.coinType === current) ? current : options[0]?.coinType ?? null));
       })
@@ -231,7 +226,7 @@ export function Game() {
     try {
       const payload = await proof.ensureProof();
       setCatchState("photo");
-      const uploaded = await uploadCleanSnapshot(photo);
+      const uploaded = await uploadCleanSnapshot(photo, { address: session.address, submit: session.submit });
       setPhotoBlobId(uploaded.blobId);
       setCatchState("minting");
       const payment = await storagePayment();

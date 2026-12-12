@@ -1,8 +1,5 @@
-"use client";
-
 import type { OwnedPhoto } from "../lib/sui/collection";
-import { getActiveNetwork } from "../lib/sui/activeNetwork";
-import { photoPageUrl } from "../lib/walrus/client";
+import { WalrusPhotoLink } from "./WalrusPhoto";
 
 interface CollectionDrawerProps {
   open: boolean;
@@ -30,22 +27,30 @@ export function CollectionDrawer({ open, photos, loading, error, onClose }: Coll
       <ul>
         {photos.map((photo) => (
           <li key={photo.objectId}>
-            <a href={photo.walrusBlobId ? photoPageUrl(photo.walrusBlobId, getActiveNetwork()) : undefined} target="_blank" rel="noreferrer">
-              {photo.walrusBlobId ? (
-                <img src={photoPageUrl(photo.walrusBlobId, getActiveNetwork())} alt="" />
-              ) : (
-                <div className={`portrait rarity-${photo.rarity.toLowerCase()}`} aria-hidden>
-                  Y
-                </div>
-              )}
-              <div>
-                <strong>{photo.name}</strong>
-                <span>View the photo</span>
-              </div>
-            </a>
+            <PhotoRow photo={photo} />
           </li>
         ))}
       </ul>
     </aside>
   );
+}
+
+function PhotoRow({ photo }: { photo: OwnedPhoto }) {
+  const label = (
+    <div>
+      <strong>{photo.name}</strong>
+      <span>View the photo</span>
+    </div>
+  );
+  if (!photo.walrusBlobId) {
+    return (
+      <a>
+        <div className={`portrait rarity-${photo.rarity.toLowerCase()}`} aria-hidden>
+          Y
+        </div>
+        {label}
+      </a>
+    );
+  }
+  return <WalrusPhotoLink blobId={photo.walrusBlobId}>{label}</WalrusPhotoLink>;
 }

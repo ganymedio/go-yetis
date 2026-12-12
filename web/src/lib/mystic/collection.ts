@@ -38,15 +38,44 @@ export function mysticObjectId(number: number): string {
   return objectIds[number - 1] ?? "";
 }
 
+const ART_HOSTS = new Set(["walrus.tusky.io", "mysticyetinft.wal.app"]);
+
 export function mysticImageSrc(imageUrl: string): string {
   if (!imageUrl) return "";
-  return `/api/mystic-image?src=${encodeURIComponent(imageUrl)}`;
+  try {
+    const url = new URL(imageUrl);
+    if (url.protocol === "https:" && ART_HOSTS.has(url.hostname)) return url.toString();
+  } catch {
+    return "";
+  }
+  return "";
 }
 
 /** The collection publishes one PNG per Yeti on its Walrus Site. */
 export function mysticArtSrc(number: number): string {
-  const url = `https://mysticyetinft.wal.app/images/${number}.png`;
-  return `/api/mystic-image?src=${encodeURIComponent(url)}`;
+  return `https://mysticyetinft.wal.app/images/${number}.png`;
+}
+
+function loadImage(src: string, crossOrigin: boolean): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    if (crossOrigin) image.crossOrigin = "anonymous";
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error("Could not load the Yeti artwork."));
+    image.src = src;
+  });
+}
+
+/**
+ * The collection site does not send CORS headers, so a photo canvas cannot
+ * read those pixels. When that happens the local Yeti is used instead.
+ */
+export async function loadMysticArt(number: number): Promise<{ image: HTMLImageElement; official: boolean }> {
+  try {
+    return { image: await loadImage(mysticArtSrc(number), true), official: true };
+  } catch {
+    return { image: await loadImage("/yeti-faces/calm.png", false), official: false };
+  }
 }
 
 export function clipUtf8(value: string, maxBytes: number): string {

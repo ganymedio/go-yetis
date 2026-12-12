@@ -1,25 +1,18 @@
-import { coinSymbol, isStablecoin, requiredRaw, SUI_TYPE, stableDecimals } from "../../../lib/sui/coinValue";
+import { coinSymbol, isStablecoin, requiredRaw, SUI_TYPE, stableDecimals, type PayChoice } from "./coinValue";
 
 interface CoinBalance {
   coinType?: string;
   totalBalance?: string;
 }
 
-interface PriceRequest {
-  feeMist?: string;
-  coins?: CoinBalance[];
-}
-
-export async function POST(request: Request) {
-  const body = (await request.json()) as PriceRequest;
-  const feeMist = /^\d+$/.test(body.feeMist ?? "") ? BigInt(body.feeMist ?? "0") : 0n;
-  const coins = Array.isArray(body.coins) ? body.coins : [];
+export async function loadPayChoices(feeMist: bigint, coins: CoinBalance[]): Promise<PayChoice[]> {
+  if (feeMist <= 0n) return [];
   const suiUsd = await suiPriceUsd();
-  const options = [];
+  const options: PayChoice[] = [];
   for (const coin of coins) {
     const coinType = coin.coinType ?? "";
     const balance = /^\d+$/.test(coin.totalBalance ?? "") ? BigInt(coin.totalBalance ?? "0") : 0n;
-    if (!coinType || balance <= 0n || feeMist <= 0n) continue;
+    if (!coinType || balance <= 0n) continue;
     const priced = await priceCoin(coinType, suiUsd);
     if (!priced) continue;
     const amount = coinType === SUI_TYPE ? feeMist : requiredRaw(feeMist, suiUsd, priced.priceUsd, priced.decimals);
@@ -31,7 +24,7 @@ export async function POST(request: Request) {
       decimals: priced.decimals,
     });
   }
-  return Response.json({ suiUsd, options });
+  return options;
 }
 
 async function suiPriceUsd(): Promise<number> {

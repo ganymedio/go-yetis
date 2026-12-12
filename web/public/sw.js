@@ -1,4 +1,4 @@
-const CACHE = "go-yetis-v2";
+const CACHE = "go-yetis-v3";
 const SHELL = ["/", "/manifest.webmanifest", "/favicon.png", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -24,7 +24,6 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith("/api/")) return;
   event.respondWith(fromNetwork(request, url));
 });
 
@@ -32,7 +31,7 @@ function keep(url, request) {
   if (request.mode === "navigate") return true;
   if (url.pathname === "/manifest.webmanifest" || url.pathname === "/favicon.png") return true;
   if (url.pathname.startsWith("/icons/")) return true;
-  if (url.pathname.startsWith("/_next/static/")) return true;
+  if (url.pathname.startsWith("/assets/")) return true;
   return false;
 }
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { getDistanceMeters } from "../geo/distance";
 import {
   chainLines,
   ensureNearbyYeti,
@@ -74,6 +75,31 @@ describe("selectPublicSpawns", () => {
     const parkSpots = spots.map((spot) => ({ ...spot, parkOsmId: 42 }));
     const spawned = selectPublicSpawns(parkSpots, 40.78, -73.97, 10);
     expect(spawned.every((spawn) => spawn.parkOsmId === 42)).toBe(true);
+  });
+
+  it("places five to ten Yetis and keeps them out of one park cluster", () => {
+    const places: PublicSpot[] = [
+      { lat: 42.412, lon: -72.527, label: "Mill River", parkOsmId: 1 },
+      { lat: 42.4121, lon: -72.5271, label: "North Garden", parkOsmId: 2 },
+      { lat: 42.4122, lon: -72.5269, label: "South Garden", parkOsmId: 3 },
+      { lat: 42.398, lon: -72.52, label: "Puffers Pond", parkOsmId: 4 },
+      { lat: 42.39, lon: -72.54, label: "Brandywine", parkOsmId: 5 },
+      { lat: 42.42, lon: -72.51, label: "Orchard", parkOsmId: 6 },
+      { lat: 42.405, lon: -72.5, label: "Cole", parkOsmId: 7 },
+      { lat: 42.43, lon: -72.545, label: "Wildwood", parkOsmId: 8 },
+      { lat: 42.385, lon: -72.505, label: "Eastman", parkOsmId: 9 },
+      { lat: 42.418, lon: -72.49, label: "Parsons", parkOsmId: 10 },
+      { lat: 42.4, lon: -72.555, label: "Podick", parkOsmId: 11 },
+    ];
+    const spawned = selectPublicSpawns(places, 42.41, -72.53, 10);
+    expect(spawned.length).toBeGreaterThanOrEqual(5);
+    expect(spawned.length).toBeLessThanOrEqual(10);
+    expect(spawned.some((spawn) => spawn.parkOsmId !== undefined)).toBe(true);
+    for (let left = 0; left < spawned.length; left += 1) {
+      for (let right = left + 1; right < spawned.length; right += 1) {
+        expect(getDistanceMeters(spawned[left], spawned[right])).toBeGreaterThanOrEqual(250);
+      }
+    }
   });
 });
 

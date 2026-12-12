@@ -2,7 +2,7 @@ import { blake2b256, dryRun, jpegContainsExif, MAX_PHOTO_BYTES } from "exifaway"
 import { getActiveNetwork } from "../sui/activeNetwork";
 import { getSuiClient } from "../sui/client";
 import { contractConfigured, packageFor } from "../sui/config";
-import { uploadToWalrus } from "./client";
+import { uploadToWalrus, type WalrusPayer } from "./client";
 
 async function encodeJpeg(bitmap: ImageBitmap, maxDim: number, quality: number): Promise<Uint8Array> {
   const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
@@ -59,10 +59,13 @@ async function suiMustAcceptPhoto(bytes: Uint8Array, digest: Uint8Array): Promis
   }
 }
 
-export async function uploadCleanSnapshot(file: Blob): Promise<{ blobId: string; digest: Uint8Array; bytes: Uint8Array }> {
+export async function uploadCleanSnapshot(
+  file: Blob,
+  payer: WalrusPayer,
+): Promise<{ blobId: string; digest: Uint8Array; bytes: Uint8Array }> {
   const bytes = await photoBytesForMint(file);
   const digest = blake2b256(bytes);
   await suiMustAcceptPhoto(bytes, digest);
-  const blobId = await uploadToWalrus(new Blob([Uint8Array.from(bytes)], { type: "image/jpeg" }), getActiveNetwork());
+  const blobId = await uploadToWalrus(new Blob([Uint8Array.from(bytes)], { type: "image/jpeg" }), getActiveNetwork(), payer);
   return { blobId, digest, bytes };
 }
