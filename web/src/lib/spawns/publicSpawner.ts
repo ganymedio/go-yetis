@@ -3,6 +3,7 @@ import { mysticNumberFor, mysticObjectId } from "../mystic/collection";
 import type { ParkArea, PublicSpot, YetiSpawn } from "./types";
 
 const OVERPASS_ENDPOINTS = [
+  "https://overpass.openstreetmap.fr/api/interpreter",
   "https://overpass-api.de/api/interpreter",
   "https://overpass.kumi.systems/api/interpreter",
 ];
