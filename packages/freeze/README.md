@@ -1,12 +1,17 @@
 # `freeze`
 
-`freeze` checks that the code deployed for a website is still the code that was signed, or still the code recorded in a pin file. A Walrus portal serves a replacement as soon as the site owner publishes it; the browser check keeps showing the last signed files when that replacement fails the check, and `freeze verify` reports when the live site differs from a pin file saved earlier.
+`freeze` tells you when the files on a published website have been replaced.
+
+The owner of a Walrus site can publish a new set of files at any time. The portal, such as `wal.app`, then serves that new set. `freeze` compares the live site with an earlier record of the files. There are two ways to make that record:
+
+- **A signature from the publisher.** The person who publishes the site holds a private key and does not upload that key with the site. When they build the site, they use the key to sign the list of files. The browser saves those files. If a later publish was not signed with that same private key, the browser keeps showing the saved files.
+- **A pin file you save.** A pin file is a snapshot of the site. You create it by running `freeze pin`. The file records who owns the site and the hash of each file at that moment. Later, `freeze verify` reads the live site and reports anything that no longer matches the snapshot.
 
 ## Contents
 
-- [The two baselines](#the-two-baselines)
-  - [Browser baseline](#browser-baseline)
-  - [Pin baseline](#pin-baseline)
+- [The two records](#the-two-records)
+  - [The publisher's signature](#the-publishers-signature)
+  - [The pin file](#the-pin-file)
 - [What Walrus records](#what-walrus-records)
 - [What `freeze` adds](#what-freeze-adds)
 - [How the browser check works](#how-the-browser-check-works)
@@ -22,11 +27,11 @@
   - [3. Publish a service worker that enforces the list](#3-publish-a-service-worker-that-enforces-the-list)
 - [Command reference](#command-reference)
 
-## The two baselines
+## The two records
 
 `freeze` remembers a deployed set of files in one of two records. Each record is how a later check decides whether the deployed code changed.
 
-### Browser baseline
+### The publisher's signature
 
 The record is an Ed25519 public key, stored as text inside the service worker script.
 
@@ -51,7 +56,7 @@ The page registers `/sw.js`. The browser downloads that file and installs it for
 
 The worker then fetches every path in `files` from its own origin and computes SHA-256 in the browser. It stores the files in [Cache Storage](https://developer.mozilla.org/en-US/docs/Web/API/CacheStorage) when every digest equals the listed `sha256`. A later `release.json` that passes the same check replaces those stored files, including when the file bytes changed. A `release.json` that fails the check leaves the stored files in place, and the worker serves the stored files. The new bytes are compared with the signed list. They are not compared with the previously stored bytes.
 
-### Pin baseline
+### The pin file
 
 `freeze pin` writes one JSON file, version `1`. `freeze verify --pin` reads Sui and Walrus and compares the live site with that file. This is a Node command. Visitors of the site do not run it. The file has these fields:
 
@@ -107,7 +112,7 @@ flowchart LR
 
 ## How the browser check works
 
-At build time, `freeze sign` hashes the built directory and writes `release.json` in that directory. The signature is Ed25519 over the payload above. The signing seed is a 32-byte key stored off the site. The build copies the matching public key into `sw.js` as a string, as described in [Browser baseline](#browser-baseline). Go Yetis keeps that seed separate from the Sui keypair that pays for publish. The worker checks `release.json` against the public key string in the installed `sw.js`. Which Sui address paid for the Walrus publish is outside that check.
+At build time, `freeze sign` hashes the built directory and writes `release.json` in that directory. The signature is Ed25519 over the payload above. The signing seed is a 32-byte key stored off the site. The build copies the matching public key into `sw.js` as a string, as described in [The publisher's signature](#the-publishers-signature). Go Yetis keeps that seed separate from the Sui keypair that pays for publish. The worker checks `release.json` against the public key string in the installed `sw.js`. Which Sui address paid for the Walrus publish is outside that check.
 
 The page registers the service worker. The browser stores that script for the origin and runs it on later visits to the origin.
 
