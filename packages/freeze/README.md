@@ -277,7 +277,7 @@ The protocol is the pin file, the publisher signature, and the comparison rules 
 | --- | --- | --- |
 | `freeze pin` and `freeze verify` | A pin file on disk | The `freeze` command in this package |
 | Service worker | The publisher's public key, copied into `sw.js` | The visitor's browser, from a script the site published |
-| Browser extension | A pin file or a publisher public key saved in the extension | The visitor's browser, from a program the site did not publish |
+| Browser extension | The Go Yetis publisher public key built into the extension | The visitor's browser, from a program the site did not publish |
 
 The service worker is one of the site's files. The browser installs a new `sw.js` when that file changes. The extension is installed separately. Publishing a new `sw.js` does not change the extension's record.
 

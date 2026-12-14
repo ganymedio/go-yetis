@@ -1,18 +1,19 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="popup">
   <head>
     <meta charset="utf-8" />
     <title>freeze</title>
     <link rel="stylesheet" href="./ui.css" />
   </head>
   <body>
-    <h1><code>freeze</code></h1>
-    <p class="lead">The record stays in this extension. Opening the site runs the check against that record.</p>
-    <div id="list"></div>
-    <p class="actions">
-      <button id="recheck" type="button">Check this tab</button>
-      <button id="options" class="secondary" type="button">Watches</button>
-    </p>
-    <script type="module" src="./popup.ts"></script>
+    <main class="card">
+      <p class="mark">freeze</p>
+      <p id="status" class="line">Open a site. The check runs when the page finishes loading.</p>
+      <div id="record" hidden></div>
+      <div class="actions">
+        <button id="recheck" type="button">Check this tab</button>
+      </div>
+    </main>
+    <script type="module" src="./page.ts"></script>
   </body>
 </html>

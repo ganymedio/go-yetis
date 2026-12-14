@@ -3,6 +3,7 @@ import { buildPin } from "../../freeze/src/pin.ts";
 import { signRelease } from "../../freeze/src/release-core.ts";
 import { emptyReview } from "../../freeze/src/scan.ts";
 import type { ChainResource } from "../../freeze/src/site.ts";
+import { GO_YETIS, watchesForHost } from "./builtin.ts";
 import { checkKey, judgePin } from "./check-site.ts";
 import { pageHostFromInput, portalHostFromName } from "./model.ts";
 
@@ -14,6 +15,10 @@ const page: ChainResource = {
   quiltPatchId: "blobBAQACAA",
   contentHash: "aa",
 };
+
+function pinWatch() {
+  return { id: "old", mode: "pin" as const, label: "old", pageHost: "goyetis.wal.app", pin: pinFor() };
+}
 
 function pinFor(resources: ChainResource[] = [page]) {
   return buildPin({
@@ -30,6 +35,12 @@ describe("freeze extension checks", () => {
   it("derives the wal.app host from a SuiNS name", () => {
     expect(portalHostFromName("goyetis.sui")).toBe("goyetis.wal.app");
     expect(pageHostFromInput("https://goyetis.wal.app/play")).toBe("goyetis.wal.app");
+  });
+
+  it("checks goyetis.wal.app with the built-in publisher key", () => {
+    expect(watchesForHost([], "goyetis.wal.app")).toEqual([GO_YETIS]);
+    expect(watchesForHost([pinWatch()], "goyetis.wal.app")).toEqual([GO_YETIS]);
+    expect(GO_YETIS.publicKey).toHaveLength(64);
   });
 
   const name = {
@@ -70,6 +81,8 @@ describe("freeze extension checks", () => {
       fetchImpl,
     );
     expect(result.status).toBe("match");
+    expect(result.record?.publisherKey).toBe(release.publicKey);
+    expect(result.record?.files[0]).toMatchObject({ path: "index.html", sha256, computed: sha256 });
   });
 
   it("rejects a release signed by a different key", async () => {

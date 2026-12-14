@@ -2,44 +2,15 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>freeze watches</title>
+    <title>freeze</title>
     <link rel="stylesheet" href="./ui.css" />
   </head>
   <body>
-    <h1><code>freeze</code> watches</h1>
-    <p class="lead">
-      <code>freeze</code> is the protocol: a pin file, or a publisher signature, and the rules for comparing a live Walrus site with that record.
-      This extension is an application of the protocol. It keeps the record here and reads the live site when you open it.
-      The site's own files are not the check.
-    </p>
-
-    <h2>Add a pin</h2>
-    <p>
-      A pin is the snapshot written by <code>freeze pin</code>. The extension compares the blob ids on the live site object with the blob ids in that file.
-      A new publish fails this check, including a publish signed by the same key.
-    </p>
-    <form id="pin-form">
-      <label>Pin file <input id="pin-file" type="file" accept="application/json,.json" required /></label>
-      <label>Label <input id="pin-label" type="text" placeholder="Go Yetis" /></label>
-      <label>Page host <input id="pin-host" type="text" placeholder="goyetis.wal.app" required /></label>
-      <button type="submit">Save pin</button>
-    </form>
-
-    <h2>Add a publisher key</h2>
-    <p>
-      The public key is the hex the site's build copies into its service worker. The extension fetches <code>release.json</code> and the listed files from the page host and checks the signature and each SHA-256 locally.
-      A new file list signed by this key passes. Any other publish fails.
-    </p>
-    <form id="key-form">
-      <label>Label <input id="key-label" type="text" placeholder="Go Yetis" required /></label>
-      <label>Page host <input id="key-host" type="text" placeholder="goyetis.wal.app" required /></label>
-      <label>Public key <textarea id="key-public" spellcheck="false" required></textarea></label>
-      <button type="submit">Save key</button>
-    </form>
-    <p id="message"></p>
-
-    <h2>Saved watches</h2>
-    <div id="watches"></div>
-    <script type="module" src="./options.ts"></script>
+    <main class="card">
+      <p class="mark">freeze</p>
+      <p id="status" class="line">Open a site. The check runs when the page finishes loading.</p>
+      <div id="record" hidden></div>
+    </main>
+    <script type="module" src="./page.ts"></script>
   </body>
 </html>

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "freeze",
-  "version": "0.1.0",
-  "description": "Applies the freeze protocol: compares a Walrus site with a pin or publisher key stored in this extension.",
+  "version": "0.2.0",
+  "description": "Applies the freeze protocol. Checks a site against the publisher key stored in this extension.",
   "action": {
     "default_title": "freeze",
     "default_popup": "src/popup.html",
@@ -24,8 +24,8 @@
   },
   "permissions": ["storage", "notifications", "tabs"],
   "host_permissions": [
+    "https://goyetis.wal.app/*",
     "https://graphql.mainnet.sui.io/*",
     "https://graphql.testnet.sui.io/*"
-  ],
-  "optional_host_permissions": ["https://*/*"]
+  ]
 }

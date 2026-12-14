@@ -3,7 +3,7 @@ import type { FreezePin } from "../../freeze/src/pin.ts";
 import { verifyRelease, type SignedRelease } from "../../freeze/src/release-core.ts";
 import { endpointsFor, loadName, loadSite, type NameLink } from "../../freeze/src/site.ts";
 import type { ChainResource } from "../../freeze/src/site.ts";
-import type { CheckResult, CheckStatus, KeyWatch, PinWatch } from "./model.ts";
+import type { CheckResult, CheckStatus, KeyWatch, PinWatch, ReleaseRecord } from "./model.ts";
 
 export function judgePin(
   pin: FreezePin,
@@ -35,31 +35,81 @@ export async function checkPin(watch: PinWatch, fetchImpl: typeof fetch = fetch)
   }
 }
 
-export async function checkKey(watch: KeyWatch, fetchImpl: typeof fetch = fetch): Promise<CheckResult> {
+export async function checkKey(
+  watch: KeyWatch,
+  fetchImpl: typeof fetch = fetch,
+  onProgress?: (text: string) => void,
+): Promise<CheckResult> {
   try {
+    onProgress?.("Reading the signed file list.");
     const origin = `https://${watch.pageHost}`;
-    const response = await fetchImpl(new URL("/release.json", origin), { cache: "no-store" });
+    const response = await fetchImpl(new URL("/release.json", origin), { cache: "no-store", signal: AbortSignal.timeout(20_000) });
     if (!response.ok) {
-      return result(watch.id, "mismatch", `The site returned ${response.status} for release.json.`, []);
+      return result(watch.id, "mismatch", `The site returned ${response.status} for its signed file list.`, []);
     }
     const parsed: unknown = await response.json();
-    if (!isSignedRelease(parsed) || !verifyRelease(parsed, watch.publicKey)) {
-      return result(watch.id, "mismatch", "release.json is not signed by the saved public key.", []);
+    if (!isSignedRelease(parsed)) {
+      return result(watch.id, "mismatch", "The site did not return a signed file list.", []);
     }
-    for (const file of parsed.files) {
-      const fileResponse = await fetchImpl(new URL(file.path, `${origin}/`), { cache: "no-store" });
-      if (!fileResponse.ok) {
-        return result(watch.id, "mismatch", `${file.path} returned ${fileResponse.status}.`, []);
-      }
-      const hash = await sha256Hex(await fileResponse.arrayBuffer());
-      if (hash !== file.sha256.toLowerCase()) {
-        return result(watch.id, "mismatch", `${file.path} does not match the signed SHA-256.`, []);
-      }
+    const record: ReleaseRecord = {
+      publisherKey: watch.publicKey,
+      releaseKey: parsed.publicKey,
+      signature: parsed.signature,
+      files: parsed.files.map((file) => ({ path: file.path, sha256: file.sha256.toLowerCase(), computed: null })),
+    };
+    if (!verifyRelease(parsed, watch.publicKey)) {
+      return result(watch.id, "mismatch", "This file list was not signed by the publisher key in this extension.", [], record);
     }
-    return result(watch.id, "match", "The files match a list signed by the saved public key.", []);
+    const total = record.files.length;
+    let done = 0;
+    let failure: CheckResult | null = null;
+    const abort = new AbortController();
+    try {
+      await mapPool(record.files, 6, async (file) => {
+        if (failure || abort.signal.aborted) return;
+        const fileResponse = await fetchImpl(new URL(file.path, `${origin}/`), {
+          cache: "no-store",
+          signal: AbortSignal.any([abort.signal, AbortSignal.timeout(20_000)]),
+        });
+        if (!fileResponse.ok) {
+          failure = result(watch.id, "mismatch", `${file.path} returned ${fileResponse.status}.`, [], record);
+          abort.abort();
+          return;
+        }
+        file.computed = await sha256Hex(await fileResponse.arrayBuffer());
+        done += 1;
+        onProgress?.(`Checked ${done} out of ${total} files.`);
+        if (file.computed !== file.sha256) {
+          failure = result(watch.id, "mismatch", `${file.path} does not match the signed SHA-256.`, [], record);
+          abort.abort();
+        }
+      });
+    } catch (error) {
+      if (failure) return failure;
+      if (error instanceof Error && error.name === "AbortError") {
+        return result(watch.id, "error", "The check was interrupted.", [], record);
+      }
+      throw error;
+    }
+    if (failure) return failure;
+    return result(watch.id, "match", `${total} files match the signed list.`, [], record);
   } catch (error) {
     return errorResult(watch.id, error);
   }
+}
+
+async function mapPool<T>(items: readonly T[], limit: number, run: (item: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  async function worker(): Promise<void> {
+    while (next < items.length) {
+      const index = next;
+      next += 1;
+      const item = items[index];
+      if (item !== undefined) await run(item);
+    }
+  }
+  const workers = Math.min(limit, items.length);
+  await Promise.all(Array.from({ length: workers }, () => worker()));
 }
 
 function isSignedRelease(value: unknown): value is SignedRelease {
@@ -78,8 +128,14 @@ async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
   return [...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-function result(watchId: string, status: CheckStatus, summary: string, problems: CheckProblem[]): CheckResult {
-  return { watchId, status, summary, problems, checkedAt: new Date().toISOString() };
+function result(
+  watchId: string,
+  status: CheckStatus,
+  summary: string,
+  problems: CheckProblem[],
+  record?: ReleaseRecord,
+): CheckResult {
+  return { watchId, status, summary, problems, checkedAt: new Date().toISOString(), record };
 }
 
 function errorResult(watchId: string, error: unknown): CheckResult {

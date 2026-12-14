@@ -15,16 +15,16 @@ function chunk(type, data) {
 }
 
 function png(size) {
+  const fill = [0x7e, 0xb6, 0xff];
   const raw = Buffer.alloc(size * (1 + size * 3));
   for (let y = 0; y < size; y += 1) {
     const row = y * (1 + size * 3);
     raw[row] = 0;
     for (let x = 0; x < size; x += 1) {
-      const edge = x < 2 || y < 2 || x >= size - 2 || y >= size - 2;
       const pixel = row + 1 + x * 3;
-      raw[pixel] = edge ? 0x1c : 0xf6;
-      raw[pixel + 1] = edge ? 0x19 : 0xf3;
-      raw[pixel + 2] = edge ? 0x15 : 0xec;
+      raw[pixel] = fill[0];
+      raw[pixel + 1] = fill[1];
+      raw[pixel + 2] = fill[2];
     }
   }
   const header = Buffer.alloc(13);
@@ -41,4 +41,6 @@ function png(size) {
 }
 
 mkdirSync(root, { recursive: true });
-for (const size of [16, 48, 128]) writeFileSync(join(root, `${size}.png`), png(size));
+for (const size of [16, 48, 128]) {
+  writeFileSync(join(root, `${size}.png`), png(size));
+}

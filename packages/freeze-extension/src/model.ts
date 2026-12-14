@@ -25,12 +25,26 @@ export interface KeyWatch {
 
 export type Watch = PinWatch | KeyWatch;
 
+export interface ReleaseFileRecord {
+  path: string;
+  sha256: string;
+  computed: string | null;
+}
+
+export interface ReleaseRecord {
+  publisherKey: string;
+  releaseKey: string;
+  signature: string;
+  files: ReleaseFileRecord[];
+}
+
 export interface CheckResult {
   watchId: string;
   status: CheckStatus;
   checkedAt: string;
   summary: string;
   problems: Problem[];
+  record?: ReleaseRecord;
 }
 
 export function portalHostFromName(name: string): string {

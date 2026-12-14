@@ -1,3 +1,4 @@
+import { watchesForHost } from "./builtin.ts";
 import { checkKey, checkPin } from "./check-site.ts";
 import type { CheckResult, Watch } from "./model.ts";
 import { loadWatches, saveResult } from "./storage.ts";
@@ -8,45 +9,45 @@ chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
 });
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (message?.type !== "check-active-tab") return undefined;
-  void checkActiveTab().then(
-    () => sendResponse({ ok: true }),
-    (error: unknown) => sendResponse({ ok: false, error: error instanceof Error ? error.message : "Check failed" }),
+  if (message?.type !== "check-tab" || typeof message.tabId !== "number" || typeof message.url !== "string") return undefined;
+  void checkTab(message.tabId, message.url).then(
+    (summary) => sendResponse(summary),
+    (error: unknown) => sendResponse({ status: "error", summary: error instanceof Error ? error.message : "The check failed." }),
   );
   return true;
 });
 
-async function checkActiveTab(): Promise<void> {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (tab?.id === undefined || !tab.url) return;
-  await checkTab(tab.id, tab.url);
-}
-
-async function checkTab(tabId: number, rawUrl: string): Promise<void> {
+async function checkTab(tabId: number, rawUrl: string): Promise<CheckResult | { status: string; summary: string }> {
   let url: URL;
   try {
     url = new URL(rawUrl);
   } catch {
-    return;
+    return { status: "error", summary: "This tab has no address to check." };
   }
-  const watches = (await loadWatches()).filter((watch) => watch.pageHost === url.hostname);
+  const watches = watchesForHost(await loadWatches(), url.hostname);
   if (watches.length === 0) {
     await chrome.action.setBadgeText({ tabId, text: "" });
-    return;
+    return { status: "error", summary: "This tab is not a site this extension checks." };
   }
-  const results = await Promise.all(watches.map((watch) => runWatch(watch)));
+  const results = await Promise.all(watches.map((watch) => runWatch(watch, report)));
   await show(tabId, watches, results);
+  const result = results.find((item) => item.watchId === watches[0]?.id) ?? results[0];
+  return result ?? { status: "error", summary: "The check failed." };
 }
 
-async function runWatch(watch: Watch): Promise<CheckResult> {
-  const result = watch.mode === "pin" ? await checkPin(watch) : await checkKey(watch);
+function report(text: string): void {
+  void chrome.runtime.sendMessage({ type: "check-progress", text }).catch(() => undefined);
+}
+
+async function runWatch(watch: Watch, onProgress?: (text: string) => void): Promise<CheckResult> {
+  const result = watch.mode === "pin" ? await checkPin(watch) : await checkKey(watch, fetch, onProgress);
   const previous = await saveResult(result);
   if (result.status === "mismatch" && previous?.status !== "mismatch") {
     await chrome.notifications.create(`freeze-${watch.id}`, {
       type: "basic",
       iconUrl: "icons/128.png",
-      title: "freeze",
-      message: `${watch.label}: ${result.summary}`,
+      title: watch.label,
+      message: result.summary,
     });
   }
   return result;
