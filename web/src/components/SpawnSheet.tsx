@@ -160,7 +160,7 @@ export function SpawnSheet(props: SpawnSheetProps) {
             ? "Looking for public places nearby…"
             : props.roughLocation
               ? "This location is too rough to walk up to a Yeti. Turn on Precise Location for this site."
-              : "Mystic Yetis nearby. Tap one then walk to it."}
+              : "Mystic Yetis nearby. Tap one, then walk to it."}
         </p>
       )}
       {props.photoUrl ? null : (
