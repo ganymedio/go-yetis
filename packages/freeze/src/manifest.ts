@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
-const SKIP = new Set(["node_modules", ".git", ".next", ".DS_Store"]);
+const SKIP = new Set(["node_modules", ".git", ".next", ".DS_Store", "ws-resources.json"]);
 
 export interface FrozenFile {
   path: string;

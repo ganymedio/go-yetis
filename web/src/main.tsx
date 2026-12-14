@@ -19,6 +19,10 @@ createRoot(root).render(
 );
 
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadController) window.location.reload();
+  });
   navigator.serviceWorker.register("/sw.js").catch(() => {
     // The page still works when a portal already owns the service worker.
   });

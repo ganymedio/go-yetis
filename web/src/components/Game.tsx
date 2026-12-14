@@ -57,6 +57,7 @@ export function Game() {
   const [collectionError, setCollectionError] = useState<string | null>(null);
   const [payChoices, setPayChoices] = useState<PayChoice[]>([]);
   const [payChoice, setPayChoice] = useState<string | null>(null);
+  const [updateBlocked, setUpdateBlocked] = useState(false);
   const { network } = useSuiClientContext();
   const activeNetwork = network === "mainnet" ? "mainnet" : "testnet";
   const payRequired = storageFeeMist(activeNetwork) > 0n;
@@ -75,6 +76,22 @@ export function Game() {
 
   useEffect(() => {
     preloadProver();
+  }, []);
+
+  useEffect(() => {
+    if (!("serviceWorker" in navigator)) return;
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type === "blocked") setUpdateBlocked(true);
+      if (event.data?.type === "ok") setUpdateBlocked(false);
+    };
+    navigator.serviceWorker.addEventListener("message", onMessage);
+    navigator.serviceWorker.ready
+      .then((registration) => {
+        registration.active?.postMessage({ type: "status" });
+        registration.active?.postMessage({ type: "check" });
+      })
+      .catch(() => undefined);
+    return () => navigator.serviceWorker.removeEventListener("message", onMessage);
   }, []);
 
   const ranked = useMemo(
@@ -274,14 +291,11 @@ export function Game() {
           <YetiArt className="gate-yeti" cycle />
           <BrandWord />
           <h1>Location is required</h1>
-          <p>
-            Yetis are at real places near you. The catch is 98 ft, so choose Precise when the phone asks.
-            Approximate is usually miles off and will not get you close enough.
-          </p>
-          <p>
-            The map loads tiles for the area around you, and the place search sends a rough box to
-            OpenStreetMap. Those services see that area and your IP address. They do not receive a precise GPS point.
-          </p>
+          <p>Yetis are near you. Choose Precise.</p>
+          <p>We never receive your GPS coordinates.</p>
+          {updateBlocked ? (
+            <p className="error">An update was blocked because it wasn't signed. This is still the last signed version.</p>
+          ) : null}
           {location.gpsError ? <p className="error">{location.gpsError}</p> : null}
             <NetworkSwitch />
           <button type="button" className="catch" onClick={() => location.requestGps()}>
@@ -323,6 +337,9 @@ export function Game() {
 
         {TEST_YETI_AT_PLAYER ? (
           <p className="banner">Test mode. One Yeti is on your location. Turn this off in testMode.ts.</p>
+        ) : null}
+        {updateBlocked ? (
+          <p className="banner">An update was blocked because it wasn't signed. This is still the last signed version.</p>
         ) : null}
         {location.gpsError ? <p className="banner">{location.gpsError}</p> : null}
         {roughLocation ? (

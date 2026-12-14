@@ -5,7 +5,7 @@
     "dev": "vite --port 3000",
     "dev:testnet": "NEXT_PUBLIC_SUI_NETWORK=testnet vite --port 3000",
     "dev:mainnet": "NEXT_PUBLIC_SUI_NETWORK=mainnet vite --port 3000",
-    "build": "vite build",
+    "build": "vite build && vite build --config vite.sw.mjs && node ./scripts/sign-release.mjs",
     "preview": "vite preview --port 3000",
     "test": "vitest run"
   },

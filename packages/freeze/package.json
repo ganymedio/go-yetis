@@ -11,6 +11,7 @@
     "freeze": "tsx src/cli.ts"
   },
   "dependencies": {
+    "@noble/curves": "^1.9.0",
     "tsx": "^4.20.5"
   },
   "devDependencies": {

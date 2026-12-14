@@ -212,6 +212,9 @@ importers:
 
   packages/freeze:
     dependencies:
+      '@noble/curves':
+        specifier: ^1.9.0
+        version: 1.9.7
       tsx:
         specifier: ^4.20.5
         version: 4.23.15
