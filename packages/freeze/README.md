@@ -1,24 +1,68 @@
 # freeze
 
-freeze checks that a Walrus Site is still the set of files you accepted.
+freeze compares a Walrus Site with a recorded baseline. The two checks use different baselines.
 
-It does two different jobs:
+1. **Browser baseline.** The baseline is the Ed25519 public key compiled into the service worker the browser installed for the origin. The worker stores files in [Cache Storage](https://developer.mozilla.org/en-US/docs/Web/API/CacheStorage) when `release.json` verifies under that key and every file's SHA-256 matches the signed list. A later `release.json` that verifies under the same key replaces the stored files. A `release.json` that fails verification leaves them in place. The visitor is not asked to confirm the key or the files. The check runs in the visitor's browser, on a laptop, a tablet, or a phone. No extra program is installed.
+2. **Pin baseline.** `freeze pin` writes a JSON file. `freeze verify --pin` compares the current Sui and Walrus data with the fields in that file. This check is a Node command. Visitors of the site do not run it.
 
-1. **The browser check.** A script published with the site saves a signed copy of the files. On a later visit, the browser hashes the files it receives and accepts them only when they match that signature. Visitors do not install anything and do not use a terminal. This works on a laptop, a tablet, or a phone. It is the same browser either way.
-2. **The reviewer check.** The `freeze` command reads the site from Sui and Walrus and compares it with a pin file you saved. You run this when you want to inspect a site yourself. Visitors of the site do not run it.
+Walrus binds each path on the site object to the blob it serves now. freeze keeps a second record: an Ed25519 signature checked in the browser, and a pin file checked from the command line. The pin also records the site owner, the SuiNS name owner, outbound hostnames, Sui addresses found in the published text, and whether that text matches a location API call.
 
-Walrus already stores the current files and binds each path to the bytes. freeze does not replace that. freeze adds a signature from a second key, and a saved pin of the name, the owners, the outbound hosts, and whether the code reads device location.
+## Contents
 
-## What Walrus already guarantees
+- [The two baselines](#the-two-baselines)
+- [What Walrus records](#what-walrus-records)
+- [What freeze adds](#what-freeze-adds)
+- [How the browser check works](#how-the-browser-check-works)
+  - [Limits of the browser check](#limits-of-the-browser-check)
+  - [Where Go Yetis implements it](#where-go-yetis-implements-it)
+- [Check a published site with a pin file](#check-a-published-site-with-a-pin-file)
+  - [Write a pin](#write-a-pin)
+  - [Compare the live site with the pin](#compare-the-live-site-with-the-pin)
+  - [Go Yetis example](#go-yetis-example)
+- [Developers: Add `freeze` browser checks to a site](#developers-add-freeze-browser-checks-to-a-site)
+  - [1. Create a release key](#1-create-a-release-key)
+  - [2. Sign the build](#2-sign-the-build)
+  - [3. Publish a service worker that enforces the list](#3-publish-a-service-worker-that-enforces-the-list)
+- [Command reference](#command-reference)
 
-A Walrus Site is a Sui object plus the files stored on Walrus.
+## The two baselines
 
-- The site object lists each path and the Walrus id of those bytes. The id is an address for the bytes. The same bytes keep the same id.
-- The site object also stores a sha256 of each file. That hash is the fingerprint of the bytes.
-- The portal, such as `wal.app`, reads the object and serves whatever it points at now.
-- The site owner can replace any file. The name owner can point the SuiNS name at a different site object.
+**Browser baseline.** `verifyRelease` in `packages/freeze/src/release-core.ts` returns true when all of these hold:
 
-After a replace, the next fetch from the portal returns the new files. Walrus does not keep the previous copy for the visitor, and it does not require a second signature.
+- `version` is `1`
+- `publicKey` equals the Ed25519 public key compiled into the service worker
+- `signature` is a valid Ed25519 signature over the UTF-8 bytes of `JSON.stringify({ version: 1, files })`
+
+`files` is sorted by `path`. Each `path` has no leading slash. Each `sha256` is lowercase hex. The signed payload contains only `version` and `files`. `publicKey` and `signature` are present in `release.json` and are outside that payload.
+
+The worker then fetches every path in `files` from its own origin and computes SHA-256 in the browser. It writes Cache Storage only when every digest equals the listed `sha256`. On a later visit the worker does the same check against the new `release.json`. Matching verification replaces the stored files, including when the file bytes changed. Failed verification leaves the stored files in place and the worker responds with those stored files. The comparison is against the signed list, not against the previous stored bytes.
+
+**Pin baseline.** `freeze pin` writes one JSON object, version `1`, with these fields:
+
+| Field | Source |
+| --- | --- |
+| `network` | `testnet` or `mainnet`, from `--network` |
+| `objectId` | The site object id passed on the command line |
+| `owner` | The owner of that site object, read from Sui |
+| `name`, `nameOwner`, `walrusSiteId`, `nameExpiresAt` | The SuiNS name, when `--name` is passed |
+| `resources[]` | Each path, its Walrus id (`quiltPatchId`, or `blobId` when there is no quilt patch), and the site object's `contentHash` |
+| `code.readsLocation` | True when a published text file matches `geolocation`, `getCurrentPosition`, or `watchPosition` |
+| `code.hosts` | Hostnames parsed from `http:`, `https:`, `ws:`, and `wss:` URLs in the downloaded files |
+| `code.addresses` | `0x` plus 64 hex characters, found in published text files |
+| `code.packageId`, `code.registryId`, `code.treasury` | The ids passed with `--package`, `--registry`, and `--treasury` |
+
+`freeze verify --pin` fails when the live values differ from those fields. A `verify` run without `--pin` still compares downloaded bytes with the site object's `contentHash`. That run has no pin file, so it has no earlier object id, owner, or name to compare.
+
+## What Walrus records
+
+A Walrus Site is a Sui object plus blobs stored on Walrus.
+
+- The site object lists each path, the Walrus id of the blob, and a SHA-256 `contentHash` of the file bytes.
+- The same bytes keep the same Walrus id. The id is the identifier the portal uses to fetch the blob. The `contentHash` is a separate SHA-256 stored on the site object.
+- A portal such as `wal.app` reads the site object and serves the blobs it references at the time of the request.
+- The site owner can replace any resource on that object. The SuiNS name owner can set `walrus_site_id` to a different site object.
+
+After a replace, the next fetch from the portal returns the new blob for that path. The previous blob stays readable by its Walrus id until the epochs it was stored for end. The portal serves the new blob at the site path. Replacing a resource takes the site owner's signature. A second key is not part of that Walrus write.
 
 ```mermaid
 flowchart LR
@@ -27,102 +71,105 @@ flowchart LR
     Site[Site object]
     Blob[Blob bytes]
     Name -->|walrus_site_id| Site
-    Site -->|path and Walrus id| Blob
+    Site -->|path, Walrus id, contentHash| Blob
   end
-  Portal[Portal] -->|reads the object now| Site
+  Portal[Portal] -->|reads the object at request time| Site
   Portal -->|serves those bytes| Visitor[Visitor]
 ```
 
 ## What freeze adds
 
-| | Walrus | freeze browser check | freeze pin |
+| | Walrus | Browser check | Pin check |
 | --- | --- | --- | --- |
-| Binds the current path to the current bytes | Yes | | Yes, by re-reading that binding |
-| Stops the site owner from publishing a new file | | | |
-| Refuses an unsigned replacement in a browser that already saved a signed copy | | Yes | |
-| Remembers the name owner, the site owner, outbound hosts, and location use | | | Yes |
-| Needs a terminal | | | Yes |
+| Binds the current path to the current Walrus id and `contentHash` | Yes | No | Reads that binding from Sui |
+| Replaces the browser's stored files only when `release.json` verifies under the public key compiled into the installed service worker | No | Yes | No |
+| Keeps the previous file set in the browser when a later `release.json` fails verification | No | Yes, after one successful store | No |
+| Records the site owner, the name owner, hostnames, addresses, and the location-text scan | No | No | Yes |
+| Where it runs | Portal and chain | The visitor's browser | A Node command |
 
-Re-downloading the blobs and comparing the hash to the site object overlaps what Walrus already records. The signature and the pin are the parts Walrus does not do.
+`verify` without a pin downloads each blob from the Walrus aggregator and checks that `sha256(bytes)` equals the site object's `contentHash`. The site object already stores that digest. The comparison detects an aggregator response that does not match the object. A replacement of the object carries the new object's own digest, so this comparison still succeeds after the owner publishes new files. The browser signature and the pin file are the records of an earlier set.
 
 ## How the browser check works
 
-At build time, `freeze sign` hashes the built directory and writes `release.json` next to the files. The signature is from an Ed25519 key that is **not** the wallet that publishes the site. The public key is compiled into the service worker, `sw.js`. The private key stays off the site.
+At build time, `freeze sign` hashes the built directory and writes `release.json` in that directory. The signature is Ed25519 over the payload above. The signing seed is a 32-byte key stored off the site. The matching public key is compiled into `sw.js`. Go Yetis uses a release key that is separate from the Sui keypair that pays for publish. The protocol checks that `release.json` matches the public key in the worker. It does not check which Sui address paid for the Walrus publish.
 
-The service worker is an ordinary file on the site. The page registers it. The browser keeps that script and runs it on later visits.
+The page registers the service worker. The browser stores that script for the origin and runs it on later visits to the origin.
 
-On a visit, the worker:
+On a visit, the worker in `web/src/sw.ts` does this:
 
-1. Downloads `release.json` from the network, bypassing its own cache.
-2. Checks the signature against the public key compiled into that saved worker.
-3. Downloads each listed file and computes SHA-256 in the browser.
-4. Accepts the set only when every hash matches the signed list.
-5. Saves the accepted files and serves them for later visits.
+1. `GET /release.json` with `cache: "no-store"`.
+2. If the response body is byte-for-byte equal to the `release.json` already in Cache Storage, it returns and leaves the other cache entries as they are.
+3. It parses the JSON and runs `verifyRelease` against the compiled public key.
+4. It fetches each listed path with `cache: "no-store"`, computes SHA-256, and requires the digest to equal that file's `sha256`.
+5. On success, it deletes the cache entries, stores the new bodies, and also stores `index.html` at `/`. It posts `{ type: "ok" }` to open clients.
+6. On a failed verification, a missing file, or a digest mismatch, it leaves Cache Storage unchanged. If `/` is already in the cache, it posts `{ type: "blocked" }`. The Go Yetis page then shows: "An update was blocked because it wasn't signed. This is still the last signed version."
+7. If the fetch throws, the worker leaves Cache Storage unchanged and posts no message.
 
-A matching update replaces the saved copy. A failed check leaves the saved copy in place. The page can show: "An update was blocked because it wasn't signed. This is still the last signed version."
+A navigation waits for this check before the worker responds from Cache Storage. Other same-origin `GET` requests are served from the cache when an entry exists, and from the network when it does not.
 
 ```mermaid
 sequenceDiagram
   participant Browser
-  participant Worker as Saved service worker
-  participant Site as Published site
-  Browser->>Worker: Open the site
-  Worker->>Site: Fetch release.json
-  Site-->>Worker: Signed file list
-  Worker->>Worker: Check signature against the compiled public key
-  loop Each file in the list
-    Worker->>Site: Fetch the file
+  participant Worker as Service worker
+  participant Site as Site origin
+  Browser->>Worker: Navigate to the origin
+  Worker->>Site: GET /release.json, cache no-store
+  Site-->>Worker: release.json bytes
+  Worker->>Worker: verifyRelease against the compiled public key
+  loop Each path in files
+    Worker->>Site: GET the path, cache no-store
     Site-->>Worker: Bytes
-    Worker->>Worker: SHA-256, compare with the signed list
+    Worker->>Worker: SHA-256 equals the listed sha256
   end
-  alt Signature and every hash match
-    Worker->>Browser: Save the new copy and show it
-  else Check fails and a copy is already saved
-    Worker->>Browser: Keep the saved copy and say the update was blocked
+  alt Signature and every digest match
+    Worker->>Browser: Replace the Cache Storage entry and respond with it
+  else Verification fails and / is already cached
+    Worker->>Browser: Respond with the existing Cache Storage entry and post blocked
   end
 ```
 
 ### Limits of the browser check
 
-- The first open of a signed site trusts the files that loaded. There is no earlier copy to compare.
-- A build with no release key is unsigned. The worker does not block updates until a signed copy has been saved.
-- The check hashes the file bytes. It does not look at GitHub. It does not compare a hash to a Walrus id. The Walrus id is only the address of those bytes.
-- The signature covers the file list. It does not cover the `publicKey` or `signature` fields. The worker still requires `publicKey` in the file to equal the key compiled into the worker.
-- Losing the private key means browsers that saved a signed copy reject every later update. Keep the key. It cannot be derived from the public key.
-- The browser will install a newly published `sw.js` when that file changes. The saved worker cannot veto that new script. Signing stops the saved worker from switching the other files to an unsigned release. It does not stop the browser from activating a new worker the site hosts.
-- A hard refresh asks the browser to skip the saved copy for that load. A normal reload is handled by the worker.
+- The first successful verification stores the bytes returned for that request. Cache Storage has no earlier entry for this origin's signed set.
+- Until `/` is in the cache, a failed check does not block the page. The worker's fetch handler falls through to the network. An unsigned build, or a build whose `release.json` does not verify, stays in that state.
+- The worker hashes the response bytes. It does not read a git commit, a GitHub release, or a Walrus id. The Walrus id is the blob identifier on the site object. The browser comparison uses the SHA-256 in `release.json`.
+- Browsers that already stored a signed set reject later updates whose `release.json` does not verify under the public key in the installed worker. A lost 32-byte seed cannot be derived from that public key, and those browsers will keep the stored set.
+- The browser updates `sw.js` by its own service-worker update check. `navigator.serviceWorker.register("/sw.js")` uses the default `updateViaCache` of `"imports"`. When the script bytes at `/sw.js` change, the browser can install the new script. The previously installed worker has no API to reject that script. The public key lives inside the script, so a new `sw.js` can contain a different public key. The signature check covers the other files the worker stores. It does not cover a replacement of `sw.js` itself.
+- A reload that bypasses the service worker does not call the worker's fetch handler for that navigation. Chrome does this on Shift+Reload. That load is the portal's current response. Cache Storage is unused for that navigation.
 
-Go Yetis uses this in `web/src/sw.ts`. The build signs `web/out` when `~/.config/go-yetis/release-key.hex` exists. The public key in the repo is `web/release-public.txt`.
+### Where Go Yetis implements it
 
-## Check a site yourself
+| Piece | Path |
+| --- | --- |
+| Service worker | `web/src/sw.ts` |
+| Cache name | `go-yetis-signed` |
+| Registration | `web/src/main.tsx`, production builds only |
+| Blocked-update banner | `web/src/components/Game.tsx` |
+| Compiled public key | `web/release-public.txt` |
+| Signing seed, mode `0600`, not in git | `~/.config/go-yetis/release-key.hex` |
 
-This is the reviewer path. You need Node and this repo, because the command ships here. You are comparing the live site with a pin you hold. You are not asking `wal.app` whether the site is genuine.
+The production build runs `freeze sign` on `web/out` when that seed file exists. The public key compiled into the worker is the trimmed contents of `web/release-public.txt`.
+
+## Check a published site with a pin file
+
+This section is for someone running the `freeze` command. The command reads Sui through GraphQL and downloads blobs from the Walrus aggregator. It does not use the portal's HTTP response as the bytes under test.
 
 ```mermaid
 flowchart TD
-  Pin[Pin file you saved]
+  Pin[Pin file written by freeze pin]
   Sui[Sui: name, owners, site object]
-  Walrus[Walrus: file bytes]
+  Walrus[Walrus aggregator: blob bytes]
   Verify[freeze verify]
   Pin --> Verify
   Sui --> Verify
   Walrus --> Verify
-  Verify --> Ok[Matches the pin]
-  Verify --> Fail[Name, owner, file, host, or location changed]
+  Verify --> Ok[Live fields equal the pin]
+  Verify --> Fail[A compared field differs from the pin]
 ```
 
-### Save a pin
+Install dependencies from this repo, then run the command with `pnpm --filter freeze freeze ...`.
 
-A pin is a JSON file. It records the network, the site object id, the site owner, the name and the name owner when you pass one, each file's path, Walrus id, and sha256, plus a scan of the published JavaScript and HTML.
-
-The scan records:
-
-- whether the code reads device location
-- the outbound hosts it calls
-- the Sui addresses that appear in it
-- the package, registry, and treasury addresses when you require them
-
-`--package`, `--registry`, and `--treasury` must appear in the published files or `pin` refuses to write the file. That is how you lock those ids into the pin.
+### Write a pin
 
 ```bash
 pnpm --filter freeze freeze pin <object-id | ws-resources.json> \
@@ -134,9 +181,13 @@ pnpm --filter freeze freeze pin <object-id | ws-resources.json> \
   --treasury 0xTREASURY
 ```
 
-`--name` is optional. When you pass it, the name must already point at that site object. Read the host list the command prints, then keep the file. A later commit in a git repo can change the source. The pin is the copy you held.
+`--name` is optional. When it is set, the name must already resolve on that network and its `walrus_site_id` must equal the site object id. Otherwise `pin` exits before writing the file.
 
-`ws-resources.json` is builder configuration. It is not one of the published files. Pass it, or the object id, so the command can find the site. A saved pin already names its network. Passing a different `--network` later is an error.
+`--package`, `--registry`, and `--treasury` are optional. Each id that is passed must occur in the published text as `0x` plus 64 hex characters. Otherwise `pin` exits before writing the file.
+
+`ws-resources.json` is site-builder configuration. It is not a published site resource. Pass that file, or the object id, so `pin` can read `object_id`. A pin file already contains `network`. A later command that passes a different `--network` exits with an error.
+
+The command prints the site owner, the name owner when a name was passed, and the hostname list from the scan. The pin file is the baseline. A later commit in the source repository does not update that file.
 
 ### Compare the live site with the pin
 
@@ -145,35 +196,36 @@ pnpm --filter freeze freeze verify --pin freeze-pin.json
 pnpm --filter freeze freeze verify --pin freeze-pin.json --dir web/out
 ```
 
-`verify` reads Sui and Walrus directly. It checks:
+With `--pin`, `verify` checks all of the following. Any difference is a failure.
 
-- the name still points at the pinned object, and the name has not expired
-- the site owner and the name owner are unchanged
-- every file is still the pinned path, Walrus id, and sha256
-- the downloaded bytes hash to that sha256
-- the scanned hosts, addresses, and location use still match the pin
+- The site object owner equals `owner`.
+- When `name` is set: the name is registered, `nameOwner` is unchanged, the live expiration is still in the future, and `walrus_site_id` still equals `objectId`. A renewal that changes the expiration timestamp still passes, as long as the live expiration is after the time of the check. The check reads the live expiration. It does not require that timestamp to equal the pin's `nameExpiresAt`.
+- The live resource list has the same paths as `resources`. Each path still has the pinned Walrus id and `contentHash`.
+- The bytes downloaded from the aggregator hash to that `contentHash`.
+- The new scan matches `code.readsLocation`, `code.hosts`, and `code.addresses` in both directions: an added hostname, address, or location match fails, and a removed one fails too.
+- When the pin stores a package, registry, or treasury id, that id is still present in the scanned addresses.
 
-If the name now points at a different site object, `verify` reads that object's text files and reports a new host, a new address, or location use that the pin did not have.
+When `walrus_site_id` now points at a different site object, `verify` also downloads up to 40 text files from that object. It reports a location match, a hostname, or an address that the pin's `code` does not contain. It does not report removals on that other object.
 
-`--dir` also hashes a local build. Use it after you have read a source tree and built it. The command fails when the live site is a different bundle from that directory.
+`--dir` hashes a local directory with `buildManifest`. That walk skips `node_modules`, `.git`, `.next`, `.DS_Store`, and `ws-resources.json`. It compares each digest with the live site object's `contentHash`. A path present on only one side fails the check. `release.json` stays in this comparison when the file is in the directory. `freeze sign` removes `release.json` from the signed file list, then writes the file.
 
-`watch` repeats the same check. The default gap is 15 seconds. The minimum is 5.
+`watch` repeats the same check. The default interval is 15 seconds. The minimum is 5.
 
 ```bash
 pnpm --filter freeze freeze watch --pin freeze-pin.json
 pnpm --filter freeze freeze watch --pin freeze-pin.json --interval 30
 ```
 
-Without a pin, `verify` and `watch` still hash the downloaded bytes and compare them with the site object. That confirms the portal's files match the object. It does not tell you the object is one you previously accepted. Pass a pin for that.
+Without `--pin`, `verify` hashes the downloaded bytes, compares each digest with the site object's `contentHash`, and prints each path, Walrus id, and `contentHash`. That run has no stored owner, name, or resource list. `watch` without `--pin` uses the same byte check. Between polls it prints resource-list changes and site-owner changes. It prints name changes when `--name` is set.
 
 ```bash
 pnpm --filter freeze freeze verify <object-id | ws-resources.json> --network mainnet
 pnpm --filter freeze freeze resources <object-id | ws-resources.json> --network mainnet
 ```
 
-`resources` prints each path, its Walrus id, and its sha256. It does not write a pin.
+`resources` prints each path, its Walrus id, and its `contentHash`. It does not write a pin and does not download the blobs.
 
-`--graphql` and `--aggregator` select the endpoints. The defaults are the public GraphQL and Walrus aggregator for the pin's network. You can point the check at a full node you run.
+`--graphql` and `--aggregator` set the endpoints. The defaults are the public GraphQL and Walrus aggregator for the pin's network, or for `--network` when there is no pin. Pass these when the check should use a full node or aggregator you run.
 
 ### Go Yetis example
 
@@ -191,17 +243,19 @@ pnpm --filter freeze freeze verify --pin freeze-pin.json --dir web/out
 pnpm --filter freeze freeze watch --pin freeze-pin.json
 ```
 
-## Add the browser check to a site
+Replace `0xPACKAGE`, `0xREGISTRY`, and `0xTREASURY` with the addresses that must appear in the published text. The current public ids are in `web/.env.production`.
 
-The site has to be static files you can publish to Walrus, or to any host. freeze does not deploy the site. `site-builder` does. See the Walrus docs for [installing site-builder](https://docs.wal.app/docs/sites/getting-started/installing-the-site-builder) and [publishing](https://docs.wal.app/docs/sites/getting-started/publishing-your-first-site).
+## Developers: Add `freeze` browser checks to a site
+
+This section is for someone publishing a site and adding the browser check to it. The site is a directory of static files. freeze does not deploy that directory. Walrus `site-builder` does. See the Walrus docs for [installing site-builder](https://docs.wal.app/docs/sites/getting-started/installing-the-site-builder) and [publishing](https://docs.wal.app/docs/sites/getting-started/publishing-your-first-site).
 
 ```mermaid
 flowchart TD
-  Key[Release key, 32 bytes, kept offline]
+  Key[32-byte Ed25519 seed, stored off the site]
   Build[Built files]
   Sign[freeze sign]
   Release[release.json]
-  Worker[Service worker with the public key compiled in]
+  Worker[sw.js with the public key compiled in]
   Publish[Publish the directory, including sw.js and release.json]
   Key --> Sign
   Build --> Sign
@@ -213,13 +267,15 @@ flowchart TD
 
 ### 1. Create a release key
 
-The key is 32 random bytes, hex-encoded. It is not the deploy wallet. Store it outside the repo. On Go Yetis the path is `~/.config/go-yetis/release-key.hex`, mode `0600`.
+The seed is 32 random bytes, hex-encoded, in a file outside the repository. On Go Yetis the path is `~/.config/go-yetis/release-key.hex` with mode `0600`.
 
-The public key is the hex Ed25519 public key for that seed. Commit the public key with the worker. Go Yetis stores it at `web/release-public.txt`.
+The public key is `ed25519.getPublicKey(seed)`, hex-encoded. Commit that public key next to the worker source. Go Yetis stores it at `web/release-public.txt`. `freeze sign` derives the public key from the seed and exits if it differs from the trimmed, lowercased `--public` file.
+
+Use a seed that is different from the Sui keypair that publishes the site. The worker only knows the public key compiled into it.
 
 ### 2. Sign the build
 
-`sign` hashes every file in the directory, skips `release.json` and `ws-resources.json`, and writes `release.json` in that directory. Paths are stored without a leading slash. Hashes are lowercase. The list is sorted by path.
+`sign` walks the directory, skips `node_modules`, `.git`, `.next`, `.DS_Store`, and `ws-resources.json`, drops `release.json` from the list, and writes `release.json` in that directory. Paths are stored without a leading slash. Hashes are lowercase. The list is sorted by path.
 
 ```bash
 pnpm --filter freeze freeze sign <built-directory> \
@@ -227,7 +283,7 @@ pnpm --filter freeze freeze sign <built-directory> \
   --public <release-public.txt>
 ```
 
-The signed payload is the UTF-8 JSON of exactly this object. The signature does not cover `publicKey` or `signature`.
+The signed payload is the UTF-8 JSON of exactly this object, with no extra whitespace:
 
 ```json
 {
@@ -238,7 +294,7 @@ The signed payload is the UTF-8 JSON of exactly this object. The signature does 
 }
 ```
 
-`release.json` as published also includes `publicKey` and `signature`, both lowercase hex:
+`release.json` as published is pretty-printed and also includes `publicKey` and `signature`, both lowercase hex:
 
 ```json
 {
@@ -249,27 +305,27 @@ The signed payload is the UTF-8 JSON of exactly this object. The signature does 
 }
 ```
 
-The signature is Ed25519 over that payload, using `@noble/curves`. The implementation in this repo is `packages/freeze/src/release-core.ts`. A worker in another language has to produce the same JSON: `version` then `files`, files sorted by `path`, no extra whitespace, hashes lowercase, leading slashes stripped. `JSON.stringify` of that object is the byte string.
+The signature is Ed25519 over the compact payload, using `@noble/curves`. The implementation is `packages/freeze/src/release-core.ts`. A worker in another language has to verify the same bytes: `JSON.stringify` of `{ version: 1, files }` after stripping leading slashes, lowercasing hashes, and sorting by `path`.
 
 ### 3. Publish a service worker that enforces the list
 
-The worker has to be one of the site's files, usually `/sw.js`, and the page has to register it. The public key is a constant in the worker, not a value read from the network.
+The worker is one of the site's files. Go Yetis publishes it at `/sw.js`. The page registers that URL. The public key is a constant in the worker script. The worker does not read the expected public key from the network.
 
 The worker should:
 
 - fetch `release.json` with `cache: "no-store"`
-- verify the signature and require `publicKey` to equal the compiled key
+- run the `verifyRelease` checks, including `publicKey` equal to the compiled key
 - fetch each file, hash it with SHA-256, and require the digest to equal the list
-- on success, replace the saved copy
-- on failure, when a copy is already saved, keep that copy and tell the page the update was blocked
-- on a navigation, run that check before responding, so a normal reload can show a signed update
-- leave an unsigned site alone until the first signed copy has been saved, so a host without the key still loads
+- on success, replace the Cache Storage entry
+- on failure, when `/` is already stored, keep that entry and tell the page the update was blocked
+- on a navigation, finish that check before responding, so a normal reload can show a newly verified set
+- when `/` is not stored yet, serve the network response, so a site with no signed `release.json` still loads
 
 Go Yetis does this in `web/src/sw.ts`. The page registers `/sw.js` from `web/src/main.tsx` in production builds. The banner is in `web/src/components/Game.tsx`.
 
-Publish `sw.js` and `release.json` with the rest of the build. Point `site-builder` at the build directory, not the repository root. Keep the site object id in `ws-resources.json` so the next deploy updates the same object.
+Publish `sw.js` and `release.json` with the rest of the build. Point `site-builder` at the build directory. Keep the site object id in `ws-resources.json` so the next deploy updates the same object.
 
-Sign again with the same key for every honest update, then publish. Browsers that saved the earlier signed copy accept that update.
+Each update that should replace an existing Cache Storage entry must be signed with the same seed, then published. The worker replaces the entry when `verifyRelease` returns true for the compiled public key and every file digest matches.
 
 ## Command reference
 
