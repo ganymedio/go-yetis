@@ -19,7 +19,8 @@ function readObjectId(path) {
   if (!fs.existsSync(path)) return undefined;
   try {
     const parsed = JSON.parse(fs.readFileSync(path, "utf8"));
-    return typeof parsed.objectId === "string" && parsed.objectId.startsWith("0x") ? parsed.objectId : undefined;
+    const objectId = parsed.object_id ?? parsed.objectId;
+    return typeof objectId === "string" && objectId.startsWith("0x") ? objectId : undefined;
   } catch {
     return undefined;
   }
@@ -62,7 +63,7 @@ function walrusSite() {
           "/sw.js": { "Cache-Control": "no-cache" },
         },
       };
-      if (objectId) config.objectId = objectId;
+      if (objectId) config.object_id = objectId;
       fs.writeFileSync("out/ws-resources.json", `${JSON.stringify(config, null, 2)}\n`);
     },
   };

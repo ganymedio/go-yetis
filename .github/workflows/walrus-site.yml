@@ -1,0 +1,68 @@
+name: Walrus site
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: walrus-site
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install Sui and Walrus
+        run: |
+          curl -sSf https://raw.githubusercontent.com/MystenLabs/suiup/main/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          suiup install sui@mainnet
+          suiup install walrus@mainnet
+          suiup install site-builder
+
+      - name: Configure the deploy wallet and the release key
+        env:
+          SUI_PRIVATE_KEY: ${{ secrets.SUI_PRIVATE_KEY }}
+          RELEASE_KEY_HEX: ${{ secrets.RELEASE_KEY_HEX }}
+        run: |
+          test -n "$SUI_PRIVATE_KEY"
+          test -n "$RELEASE_KEY_HEX"
+          umask 077
+          mkdir -p "$HOME/.config/go-yetis" "$HOME/.sui/sui_config"
+          printf '%s\n' "$RELEASE_KEY_HEX" > "$HOME/.config/go-yetis/release-key.hex"
+          cat > "$HOME/.sui/sui_config/client.yaml" << 'EOF'
+          ---
+          keystore:
+            File: ~/.sui/sui_config/sui.keystore
+          envs:
+            - alias: mainnet
+              rpc: "https://fullnode.mainnet.sui.io:443"
+              chain_id: 35834a8a
+          active_env: mainnet
+          EOF
+          sui keytool import "$SUI_PRIVATE_KEY" ed25519 --alias deploy
+          sui client switch --env mainnet --address 0x942db572b4d59fa2af760fdc4f6985725c82028d080935a1599f7d5c39c9f10b
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build and sign the site
+        run: pnpm --filter web build
+
+      - name: Publish the site
+        run: |
+          site-builder \
+            --config .github/walrus/sites-config.yaml \
+            --walrus-config .github/walrus/client_config.yaml \
+            --context mainnet \
+            deploy --epochs max web/out

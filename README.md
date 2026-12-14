@@ -297,7 +297,7 @@ Build the files, then point `site-builder` at that directory:
 pnpm --filter web build
 ```
 
-`web/out` has `index.html` at the root. The build writes `web/out/ws-resources.json` from `web/csp.mjs`. That file is configuration for the builder. It is not uploaded. It sends every path to `index.html` and attaches the page headers. If `web/ws-resources.json` or a previous `web/out/ws-resources.json` has an `objectId`, the build keeps it so the next deploy updates the same site.
+`web/out` has `index.html` at the root. The build writes `web/out/ws-resources.json` from `web/csp.mjs`. That file is configuration for the builder. It is not uploaded. It sends every path to `index.html` and attaches the page headers. If `web/ws-resources.json` or a previous `web/out/ws-resources.json` has an `object_id`, the build keeps it so the next deploy updates the same site.
 
 Install `site-builder` from the Walrus docs, then:
 
@@ -306,6 +306,8 @@ site-builder --context=testnet deploy --epochs 5 web/out
 ```
 
 The command prints a quilt patch id for each file and saves the site object id. Those patch ids are the code. Compare them with the ids on the site object. Matching ids means the portal is still serving that upload.
+
+A push to `main` runs `.github/workflows/walrus-site.yml`. That build signs the site and publishes `web/out` to the object id in `web/ws-resources.json`. The deploy key and the release signing key are GitHub Actions secrets. The SuiNS name stays pointed at the same object. Each publish spends WAL for the files that changed. `max` stores those files for 53 epochs, about 742 days.
 
 There is no public testnet portal. You browse a testnet site through a portal you run. A mainnet site on `https://wal.app` also needs a SuiNS name on the site object. The deploy spends WAL. A testnet epoch is one day.
 
