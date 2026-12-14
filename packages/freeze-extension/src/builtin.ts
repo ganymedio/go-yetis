@@ -7,6 +7,8 @@ export const GO_YETIS: KeyWatch = {
   label: "Go Yetis",
   pageHost: "goyetis.wal.app",
   publicKey: "d05b9cbe765e5c7372eff1dcc63cd6692e148e35eff1a0c45a6d5c090a6f1aa2",
+  siteObjectId: "0x59dbff4fae0fad3abc7db9b582a9684b73bf1052465544058a30c126eae13253",
+  network: "mainnet",
 };
 
 export function watchesForHost(saved: Watch[], hostname: string): Watch[] {

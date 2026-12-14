@@ -74,6 +74,10 @@ function show(result: Pick<CheckResult, "status" | "summary"> & { record?: Relea
     field("Key on the signed list", result.record.releaseKey),
     field("Signature", result.record.signature),
   );
+  if (result.record.siteObjectId && result.record.network) {
+    recordNode.append(linkField("Site object", suiscanObject(result.record.network, result.record.siteObjectId), "View on Suiscan"));
+  }
+  if (result.record.chainNote) recordNode.append(field("Site object", result.record.chainNote));
   const label = document.createElement("p");
   label.className = "files-label";
   label.textContent = `${result.record.files.length} files`;
@@ -91,6 +95,21 @@ function show(result: Pick<CheckResult, "status" | "summary"> & { record?: Relea
         ? `Signed ${file.sha256} Downloaded ${file.computed}`
         : (file.computed ?? file.sha256);
     item.append(path, hash);
+    if (file.quiltPatchId) {
+      const patch = document.createElement("p");
+      patch.className = "hash";
+      patch.textContent = file.quiltPatchId;
+      item.append(patch);
+    }
+    const links = document.createElement("p");
+    links.className = "links";
+    if (file.blobId && result.record.network) {
+      links.append(anchor(walruscanBlob(result.record.network, file.blobId), "Blob on Walruscan"));
+    }
+    if (file.quiltPatchId && result.record.network) {
+      links.append(anchor(quiltPatchUrl(result.record.network, file.quiltPatchId), "This file"));
+    }
+    if (links.childNodes.length > 0) item.append(links);
     list.append(item);
   }
   recordNode.append(label, list);
@@ -101,6 +120,44 @@ function show(result: Pick<CheckResult, "status" | "summary"> & { record?: Relea
     when.textContent = Number.isNaN(date.getTime()) ? "" : date.toLocaleString();
     recordNode.append(when);
   }
+}
+
+function linkField(label: string, href: string, text: string): HTMLElement {
+  const block = document.createElement("section");
+  block.className = "field";
+  const name = document.createElement("p");
+  name.className = "field-label";
+  name.textContent = label;
+  const links = document.createElement("p");
+  links.className = "links";
+  links.append(anchor(href, text));
+  block.append(name, links);
+  return block;
+}
+
+function anchor(href: string, text: string): HTMLAnchorElement {
+  const link = document.createElement("a");
+  link.className = "out";
+  link.href = href;
+  link.target = "_blank";
+  link.rel = "noreferrer";
+  link.textContent = text;
+  return link;
+}
+
+function suiscanObject(network: string, objectId: string): string {
+  return `https://suiscan.xyz/${network}/object/${objectId}`;
+}
+
+function walruscanBlob(network: string, blobId: string): string {
+  return `https://walruscan.com/${network}/blob/${blobId}`;
+}
+
+function quiltPatchUrl(network: string, patchId: string): string {
+  const aggregator = network === "testnet"
+    ? "https://aggregator.walrus-testnet.walrus.space"
+    : "https://aggregator.walrus-mainnet.walrus.space";
+  return `${aggregator}/v1/blobs/by-quilt-patch-id/${patchId}`;
 }
 
 function field(label: string, value: string): HTMLElement {

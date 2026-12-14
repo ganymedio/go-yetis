@@ -1,8 +1,7 @@
 import { compareAuthority, compareToPin, type CheckProblem } from "../../freeze/src/check.ts";
 import type { FreezePin } from "../../freeze/src/pin.ts";
 import { verifyRelease, type SignedRelease } from "../../freeze/src/release-core.ts";
-import { endpointsFor, loadName, loadSite, type NameLink } from "../../freeze/src/site.ts";
-import type { ChainResource } from "../../freeze/src/site.ts";
+import { endpointsFor, loadName, loadSite, type ChainResource, type NameLink } from "../../freeze/src/site.ts";
 import type { CheckResult, CheckStatus, KeyWatch, PinWatch, ReleaseRecord } from "./model.ts";
 
 export function judgePin(
@@ -42,6 +41,12 @@ export async function checkKey(
 ): Promise<CheckResult> {
   try {
     onProgress?.("Reading the signed file list.");
+    const siteTask = watch.siteObjectId && watch.network
+      ? loadSite(watch.siteObjectId, endpointsFor(watch.network).graphql, fetchImpl).then(
+          (site) => ({ site, error: null as string | null }),
+          (error: unknown) => ({ site: null, error: error instanceof Error ? error.message : "The site object could not be read." }),
+        )
+      : null;
     const origin = `https://${watch.pageHost}`;
     const response = await fetchImpl(new URL("/release.json", origin), { cache: "no-store", signal: AbortSignal.timeout(20_000) });
     if (!response.ok) {
@@ -58,6 +63,7 @@ export async function checkKey(
       files: parsed.files.map((file) => ({ path: file.path, sha256: file.sha256.toLowerCase(), computed: null })),
     };
     if (!verifyRelease(parsed, watch.publicKey)) {
+      await attachChain(watch, record, siteTask);
       return result(watch.id, "mismatch", "This file list was not signed by the publisher key in this extension.", [], record);
     }
     const total = record.files.length;
@@ -91,7 +97,9 @@ export async function checkKey(
       }
       throw error;
     }
+    const chainProblem = await attachChain(watch, record, siteTask);
     if (failure) return failure;
+    if (chainProblem) return result(watch.id, "mismatch", chainProblem, [], record);
     return result(watch.id, "match", `${total} files match the signed list.`, [], record);
   } catch (error) {
     return errorResult(watch.id, error);
@@ -110,6 +118,34 @@ async function mapPool<T>(items: readonly T[], limit: number, run: (item: T) => 
   }
   const workers = Math.min(limit, items.length);
   await Promise.all(Array.from({ length: workers }, () => worker()));
+}
+
+async function attachChain(
+  watch: KeyWatch,
+  record: ReleaseRecord,
+  siteTask: Promise<{ site: { resources: ChainResource[] } | null; error: string | null }> | null,
+): Promise<string | null> {
+  if (!watch.siteObjectId || !watch.network || !siteTask) return null;
+  record.siteObjectId = watch.siteObjectId;
+  record.network = watch.network;
+  const loaded = await siteTask;
+  if (!loaded.site) return loaded.error ?? "The site object could not be read.";
+  const byPath = new Map(loaded.site.resources.map((resource) => [resource.path.replace(/^\/+/, ""), resource]));
+  const problems: string[] = [];
+  for (const file of record.files) {
+    const resource = byPath.get(file.path.replace(/^\/+/, ""));
+    if (!resource) {
+      problems.push(`${file.path} is not on the site object.`);
+      continue;
+    }
+    file.blobId = resource.blobId;
+    file.quiltPatchId = resource.quiltPatchId;
+    file.contentHash = resource.contentHash;
+    if (file.computed && file.computed !== resource.contentHash) {
+      problems.push(`${file.path} does not match the SHA-256 on the site object.`);
+    }
+  }
+  return problems[0] ?? null;
 }
 
 function isSignedRelease(value: unknown): value is SignedRelease {

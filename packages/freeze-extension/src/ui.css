@@ -159,6 +159,22 @@ html.popup body {
 
 .path { color: #fff; text-shadow: none; }
 
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 6px 0 0;
+}
+
+a.out {
+  color: var(--cyan);
+  font-family: "Silkscreen", "Courier New", monospace;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-decoration: underline;
+}
+
 button:disabled {
   opacity: 0.45;
   cursor: default;

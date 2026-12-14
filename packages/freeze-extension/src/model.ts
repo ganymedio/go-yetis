@@ -21,6 +21,8 @@ export interface KeyWatch {
   label: string;
   pageHost: string;
   publicKey: string;
+  siteObjectId?: string;
+  network?: "mainnet" | "testnet";
 }
 
 export type Watch = PinWatch | KeyWatch;
@@ -29,12 +31,18 @@ export interface ReleaseFileRecord {
   path: string;
   sha256: string;
   computed: string | null;
+  blobId?: string | null;
+  quiltPatchId?: string | null;
+  contentHash?: string | null;
 }
 
 export interface ReleaseRecord {
   publisherKey: string;
   releaseKey: string;
   signature: string;
+  siteObjectId?: string;
+  network?: "mainnet" | "testnet";
+  chainNote?: string;
   files: ReleaseFileRecord[];
 }
 

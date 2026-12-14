@@ -41,7 +41,7 @@ The badge is on the site tab:
 | `!` | The files do not match. A notification is posted the first time the check enters this state |
 | `?` | The site could not be read. This is not a report that the files changed |
 
-The popup shows the result, then the publisher key stored in the extension, the key and signature on the signed list, and the SHA-256 of each downloaded file. **Check this tab** runs the check again. The button stays disabled until the check finishes, and the status line reads “Checked 12 out of 35 files.” as each file is hashed.
+The popup shows the result, then the publisher key stored in the extension, the key and signature on the signed list, and each file's SHA-256. Each file row links to that quilt on Walruscan and to the patch the site object names for that file. The site object links to Suiscan. **Check this tab** runs the check again. The button stays disabled until the check finishes, and the status line reads “Checked 12 out of 35 files.” as each file is hashed.
 
 ## Build
 
