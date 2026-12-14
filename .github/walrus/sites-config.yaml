@@ -5,6 +5,6 @@ contexts:
     general:
       wallet_env: mainnet
       walrus_context: mainnet
-      gas_budget: 500000000
+      gas_budget: 100000000
 
 default_context: mainnet

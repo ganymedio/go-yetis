@@ -59,10 +59,35 @@ jobs:
       - name: Build and sign the site
         run: pnpm --filter web build
 
+      - name: Make sure a SUI coin can cover gas
+        run: |
+          python3 << 'PY'
+          import json, subprocess
+          budget = 100_000_000
+          data = json.loads(subprocess.check_output(["sui", "client", "gas", "--json"], text=True))
+          coins = data.get("gasCoins") or []
+          largest = max((int(coin["mistBalance"]) for coin in coins), default=0)
+          address_balance = int(data.get("addressMistBalance") or 0)
+          print(f"largest SUI coin {largest} mist, address balance {address_balance} mist")
+          if largest >= budget:
+              raise SystemExit(0)
+          if address_balance < budget + 20_000_000:
+              raise SystemExit("The deploy wallet needs a SUI coin of at least 0.1 SUI for gas.")
+          address = subprocess.check_output(["sui", "client", "active-address"], text=True).strip()
+          subprocess.check_call([
+              "sui", "client", "ptb",
+              "--split-coins", "gas", f"[{budget}]",
+              "--assign", "coin",
+              "--transfer-objects", "[coin]", f"@{address}",
+              "--gas-budget", "20000000",
+          ])
+          PY
+
       - name: Publish the site
         run: |
           site-builder \
             --config .github/walrus/sites-config.yaml \
             --walrus-config .github/walrus/client_config.yaml \
+            --gas-budget 100000000 \
             --context mainnet \
             deploy --epochs max web/out
