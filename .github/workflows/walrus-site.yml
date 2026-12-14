@@ -41,10 +41,10 @@ jobs:
           umask 077
           mkdir -p "$HOME/.config/go-yetis" "$HOME/.sui/sui_config"
           printf '%s\n' "$RELEASE_KEY_HEX" > "$HOME/.config/go-yetis/release-key.hex"
-          cat > "$HOME/.sui/sui_config/client.yaml" << 'EOF'
+          cat > "$HOME/.sui/sui_config/client.yaml" << EOF
           ---
           keystore:
-            File: ~/.sui/sui_config/sui.keystore
+            File: ${HOME}/.sui/sui_config/sui.keystore
           envs:
             - alias: mainnet
               rpc: "https://fullnode.mainnet.sui.io:443"
