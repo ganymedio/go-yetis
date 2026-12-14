@@ -1,17 +1,14 @@
-# freeze
+# `freeze`
 
-freeze compares a Walrus Site with a recorded baseline. The two checks use different baselines.
-
-1. **Browser baseline.** The baseline is the Ed25519 public key compiled into the service worker the browser installed for the origin. The worker stores files in [Cache Storage](https://developer.mozilla.org/en-US/docs/Web/API/CacheStorage) when `release.json` verifies under that key and every file's SHA-256 matches the signed list. A later `release.json` that verifies under the same key replaces the stored files. A `release.json` that fails verification leaves them in place. The visitor is not asked to confirm the key or the files. The check runs in the visitor's browser, on a laptop, a tablet, or a phone. No extra program is installed.
-2. **Pin baseline.** `freeze pin` writes a JSON file. `freeze verify --pin` compares the current Sui and Walrus data with the fields in that file. This check is a Node command. Visitors of the site do not run it.
-
-Walrus binds each path on the site object to the blob it serves now. freeze keeps a second record: an Ed25519 signature checked in the browser, and a pin file checked from the command line. The pin also records the site owner, the SuiNS name owner, outbound hostnames, Sui addresses found in the published text, and whether that text matches a location API call.
+`freeze` checks that the code deployed for a website is still the code that was signed, or still the code recorded in a pin file. A Walrus portal serves a replacement as soon as the site owner publishes it; the browser check keeps showing the last signed files when that replacement fails the check, and `freeze verify` reports when the live site differs from a pin file saved earlier.
 
 ## Contents
 
 - [The two baselines](#the-two-baselines)
+  - [Browser baseline](#browser-baseline)
+  - [Pin baseline](#pin-baseline)
 - [What Walrus records](#what-walrus-records)
-- [What freeze adds](#what-freeze-adds)
+- [What `freeze` adds](#what-freeze-adds)
 - [How the browser check works](#how-the-browser-check-works)
   - [Limits of the browser check](#limits-of-the-browser-check)
   - [Where Go Yetis implements it](#where-go-yetis-implements-it)
@@ -27,17 +24,36 @@ Walrus binds each path on the site object to the blob it serves now. freeze keep
 
 ## The two baselines
 
-**Browser baseline.** `verifyRelease` in `packages/freeze/src/release-core.ts` returns true when all of these hold:
+`freeze` remembers a deployed set of files in one of two records. Each record is how a later check decides whether the deployed code changed.
+
+### Browser baseline
+
+The record is an Ed25519 public key, stored as text inside the service worker script.
+
+The site's build copies that text into the script. In Go Yetis, `web/src/sw.ts` imports `web/release-public.txt` as raw text:
+
+```ts
+import publicKeyFile from "../release-public.txt?raw";
+const PUBLIC_KEY = publicKeyFile.trim().toLowerCase();
+```
+
+The production build writes that string into `/sw.js`. The published worker file contains the key. The worker does not fetch the key on later visits.
+
+The page registers `/sw.js`. The browser downloads that file and installs it for the site's origin (the scheme, host, and port). On later visits the key used for the check is the string in that installed script. This runs in the visitor's browser, on a laptop, a tablet, or a phone. The visitor is not asked to approve the key or the files.
+
+`verifyRelease` in `packages/freeze/src/release-core.ts` returns true when all of these hold:
 
 - `version` is `1`
-- `publicKey` equals the Ed25519 public key compiled into the service worker
+- `publicKey` in `release.json` equals the public key string in the installed `sw.js`
 - `signature` is a valid Ed25519 signature over the UTF-8 bytes of `JSON.stringify({ version: 1, files })`
 
-`files` is sorted by `path`. Each `path` has no leading slash. Each `sha256` is lowercase hex. The signed payload contains only `version` and `files`. `publicKey` and `signature` are present in `release.json` and are outside that payload.
+`files` is sorted by `path`. Each `path` has no leading slash. Each `sha256` is lowercase hex. The signed bytes contain only `version` and `files`. `publicKey` and `signature` are fields in `release.json` and are outside those signed bytes.
 
-The worker then fetches every path in `files` from its own origin and computes SHA-256 in the browser. It writes Cache Storage only when every digest equals the listed `sha256`. On a later visit the worker does the same check against the new `release.json`. Matching verification replaces the stored files, including when the file bytes changed. Failed verification leaves the stored files in place and the worker responds with those stored files. The comparison is against the signed list, not against the previous stored bytes.
+The worker then fetches every path in `files` from its own origin and computes SHA-256 in the browser. It stores the files in [Cache Storage](https://developer.mozilla.org/en-US/docs/Web/API/CacheStorage) when every digest equals the listed `sha256`. A later `release.json` that passes the same check replaces those stored files, including when the file bytes changed. A `release.json` that fails the check leaves the stored files in place, and the worker serves the stored files. The new bytes are compared with the signed list. They are not compared with the previously stored bytes.
 
-**Pin baseline.** `freeze pin` writes one JSON object, version `1`, with these fields:
+### Pin baseline
+
+`freeze pin` writes one JSON file, version `1`. `freeze verify --pin` reads Sui and Walrus and compares the live site with that file. This is a Node command. Visitors of the site do not run it. The file has these fields:
 
 | Field | Source |
 | --- | --- |
@@ -77,21 +93,21 @@ flowchart LR
   Portal -->|serves those bytes| Visitor[Visitor]
 ```
 
-## What freeze adds
+## What `freeze` adds
 
 | | Walrus | Browser check | Pin check |
 | --- | --- | --- | --- |
 | Binds the current path to the current Walrus id and `contentHash` | Yes | No | Reads that binding from Sui |
-| Replaces the browser's stored files only when `release.json` verifies under the public key compiled into the installed service worker | No | Yes | No |
+| Replaces the browser's stored files only when `release.json` verifies under the public key string in the installed `sw.js` | No | Yes | No |
 | Keeps the previous file set in the browser when a later `release.json` fails verification | No | Yes, after one successful store | No |
 | Records the site owner, the name owner, hostnames, addresses, and the location-text scan | No | No | Yes |
 | Where it runs | Portal and chain | The visitor's browser | A Node command |
 
-`verify` without a pin downloads each blob from the Walrus aggregator and checks that `sha256(bytes)` equals the site object's `contentHash`. The site object already stores that digest. The comparison detects an aggregator response that does not match the object. A replacement of the object carries the new object's own digest, so this comparison still succeeds after the owner publishes new files. The browser signature and the pin file are the records of an earlier set.
+`freeze verify` without a pin downloads each blob from the Walrus aggregator and checks that `sha256(bytes)` equals the site object's `contentHash`. The site object already stores that digest. The comparison detects an aggregator response that does not match the object. A replacement of the object carries the new object's own digest, so this comparison still succeeds after the owner publishes new files. The signature check in the browser, and the pin file, are the records of an earlier deployed set.
 
 ## How the browser check works
 
-At build time, `freeze sign` hashes the built directory and writes `release.json` in that directory. The signature is Ed25519 over the payload above. The signing seed is a 32-byte key stored off the site. The matching public key is compiled into `sw.js`. Go Yetis uses a release key that is separate from the Sui keypair that pays for publish. The protocol checks that `release.json` matches the public key in the worker. It does not check which Sui address paid for the Walrus publish.
+At build time, `freeze sign` hashes the built directory and writes `release.json` in that directory. The signature is Ed25519 over the payload above. The signing seed is a 32-byte key stored off the site. The build copies the matching public key into `sw.js` as a string, as described in [Browser baseline](#browser-baseline). Go Yetis keeps that seed separate from the Sui keypair that pays for publish. The worker checks `release.json` against the public key string in the installed `sw.js`. Which Sui address paid for the Walrus publish is outside that check.
 
 The page registers the service worker. The browser stores that script for the origin and runs it on later visits to the origin.
 
@@ -99,7 +115,7 @@ On a visit, the worker in `web/src/sw.ts` does this:
 
 1. `GET /release.json` with `cache: "no-store"`.
 2. If the response body is byte-for-byte equal to the `release.json` already in Cache Storage, it returns and leaves the other cache entries as they are.
-3. It parses the JSON and runs `verifyRelease` against the compiled public key.
+3. It parses the JSON and runs `verifyRelease` against the public key string in the installed `sw.js`.
 4. It fetches each listed path with `cache: "no-store"`, computes SHA-256, and requires the digest to equal that file's `sha256`.
 5. On success, it deletes the cache entries, stores the new bodies, and also stores `index.html` at `/`. It posts `{ type: "ok" }` to open clients.
 6. On a failed verification, a missing file, or a digest mismatch, it leaves Cache Storage unchanged. If `/` is already in the cache, it posts `{ type: "blocked" }`. The Go Yetis page then shows: "An update was blocked because it wasn't signed. This is still the last signed version."
@@ -115,7 +131,7 @@ sequenceDiagram
   Browser->>Worker: Navigate to the origin
   Worker->>Site: GET /release.json, cache no-store
   Site-->>Worker: release.json bytes
-  Worker->>Worker: verifyRelease against the compiled public key
+  Worker->>Worker: verifyRelease against the public key string in sw.js
   loop Each path in files
     Worker->>Site: GET the path, cache no-store
     Site-->>Worker: Bytes
@@ -148,7 +164,7 @@ sequenceDiagram
 | Compiled public key | `web/release-public.txt` |
 | Signing seed, mode `0600`, not in git | `~/.config/go-yetis/release-key.hex` |
 
-The production build runs `freeze sign` on `web/out` when that seed file exists. The public key compiled into the worker is the trimmed contents of `web/release-public.txt`.
+The production build runs `freeze sign` on `web/out` when that seed file exists. The public key string written into the built worker is the trimmed contents of `web/release-public.txt`.
 
 ## Check a published site with a pin file
 
@@ -247,7 +263,7 @@ Replace `0xPACKAGE`, `0xREGISTRY`, and `0xTREASURY` with the addresses that must
 
 ## Developers: Add `freeze` browser checks to a site
 
-This section is for someone publishing a site and adding the browser check to it. The site is a directory of static files. freeze does not deploy that directory. Walrus `site-builder` does. See the Walrus docs for [installing site-builder](https://docs.wal.app/docs/sites/getting-started/installing-the-site-builder) and [publishing](https://docs.wal.app/docs/sites/getting-started/publishing-your-first-site).
+This section is for someone publishing a site and adding the browser check to it. The site is a directory of static files. `freeze` does not deploy that directory. Walrus `site-builder` does. See the Walrus docs for [installing site-builder](https://docs.wal.app/docs/sites/getting-started/installing-the-site-builder) and [publishing](https://docs.wal.app/docs/sites/getting-started/publishing-your-first-site).
 
 ```mermaid
 flowchart TD
@@ -255,7 +271,7 @@ flowchart TD
   Build[Built files]
   Sign[freeze sign]
   Release[release.json]
-  Worker[sw.js with the public key compiled in]
+  Worker[sw.js containing the public key string]
   Publish[Publish the directory, including sw.js and release.json]
   Key --> Sign
   Build --> Sign
@@ -271,7 +287,7 @@ The seed is 32 random bytes, hex-encoded, in a file outside the repository. On G
 
 The public key is `ed25519.getPublicKey(seed)`, hex-encoded. Commit that public key next to the worker source. Go Yetis stores it at `web/release-public.txt`. `freeze sign` derives the public key from the seed and exits if it differs from the trimmed, lowercased `--public` file.
 
-Use a seed that is different from the Sui keypair that publishes the site. The worker only knows the public key compiled into it.
+Use a seed that is different from the Sui keypair that publishes the site. The worker uses the public key string that the build copied into `sw.js`.
 
 ### 2. Sign the build
 
@@ -314,7 +330,7 @@ The worker is one of the site's files. Go Yetis publishes it at `/sw.js`. The pa
 The worker should:
 
 - fetch `release.json` with `cache: "no-store"`
-- run the `verifyRelease` checks, including `publicKey` equal to the compiled key
+- run the `verifyRelease` checks, including `publicKey` equal to the public key string in `sw.js`
 - fetch each file, hash it with SHA-256, and require the digest to equal the list
 - on success, replace the Cache Storage entry
 - on failure, when `/` is already stored, keep that entry and tell the page the update was blocked
@@ -325,7 +341,7 @@ Go Yetis does this in `web/src/sw.ts`. The page registers `/sw.js` from `web/src
 
 Publish `sw.js` and `release.json` with the rest of the build. Point `site-builder` at the build directory. Keep the site object id in `ws-resources.json` so the next deploy updates the same object.
 
-Each update that should replace an existing Cache Storage entry must be signed with the same seed, then published. The worker replaces the entry when `verifyRelease` returns true for the compiled public key and every file digest matches.
+Each update that should replace an existing Cache Storage entry must be signed with the same seed, then published. The worker replaces the entry when `verifyRelease` returns true for the public key string in the installed `sw.js` and every file digest matches.
 
 ## Command reference
 
