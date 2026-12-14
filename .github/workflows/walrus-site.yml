@@ -83,6 +83,15 @@ jobs:
           ])
           PY
 
+      - name: Turn address-balance WAL into a coin
+        run: |
+          npm install --prefix "$RUNNER_TEMP/wal-redeem" @mysten/sui@3.1.2
+          export NODE_PATH="$RUNNER_TEMP/wal-redeem/node_modules"
+          bytes=$(node .github/scripts/redeem-wal.mjs)
+          if [ -n "$bytes" ]; then
+            sui client serialized-tx "$bytes"
+          fi
+
       - name: Publish the site
         run: |
           site-builder \
