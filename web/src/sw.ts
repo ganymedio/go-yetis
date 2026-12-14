@@ -7,17 +7,18 @@ const CACHE = "go-yetis-signed";
 const PUBLIC_KEY = publicKeyFile.trim().toLowerCase();
 
 let updateBlocked = false;
+let pendingRefresh: Promise<void> | null = null;
 
 worker.addEventListener("install", (event) => {
   event.waitUntil(
-    refresh().then(() => {
+    refreshShared().then(() => {
       worker.skipWaiting();
     }),
   );
 });
 
 worker.addEventListener("activate", (event) => {
-  event.waitUntil(worker.clients.claim());
+  event.waitUntil(claimAndReload());
 });
 
 worker.addEventListener("fetch", (event) => {
@@ -34,10 +35,32 @@ worker.addEventListener("message", (event) => {
     source?.postMessage({ type: updateBlocked ? "blocked" : "ok" });
     return;
   }
-  if (event.data?.type === "check") event.waitUntil(refresh());
+  if (event.data?.type === "check") event.waitUntil(refreshShared());
 });
 
+function refreshShared(): Promise<void> {
+  pendingRefresh ??= refresh().finally(() => {
+    pendingRefresh = null;
+  });
+  return pendingRefresh;
+}
+
+async function claimAndReload(): Promise<void> {
+  await worker.clients.claim();
+  const pages = await worker.clients.matchAll({ type: "window", includeUncontrolled: true });
+  await Promise.all(
+    pages.map(async (client) => {
+      if (!("navigate" in client)) return;
+      const page = client as WindowClient;
+      if (new URL(page.url).origin !== worker.location.origin) return;
+      await page.navigate(page.url).catch(() => undefined);
+    }),
+  );
+}
+
 async function route(request: Request, url: URL): Promise<Response> {
+  // A normal reload checks the signed release before the page is shown.
+  if (request.mode === "navigate") await refreshShared();
   const cache = await caches.open(CACHE);
   const cached = await cache.match(url.pathname);
   if (cached) return cached;
@@ -50,13 +73,16 @@ async function route(request: Request, url: URL): Promise<Response> {
 
 async function refresh(): Promise<void> {
   try {
-    const next = await loadSignedRelease();
+    const raw = await fetchBytes("release.json");
+    if (!raw) {
+      await blockIfSaved();
+      return;
+    }
+    const saved = await savedRelease();
+    if (saved && sameBytes(saved, raw)) return;
+    const next = await loadSignedRelease(raw);
     if (!next) {
-      const cache = await caches.open(CACHE);
-      if (await cache.match("/")) {
-        updateBlocked = true;
-        await tellClients("blocked");
-      }
+      await blockIfSaved();
       return;
     }
     await store(next);
@@ -67,9 +93,30 @@ async function refresh(): Promise<void> {
   }
 }
 
-async function loadSignedRelease(): Promise<Map<string, ArrayBuffer> | null> {
-  const raw = await fetchBytes("release.json");
-  if (!raw) return null;
+async function blockIfSaved(): Promise<void> {
+  const cache = await caches.open(CACHE);
+  if (await cache.match("/")) {
+    updateBlocked = true;
+    await tellClients("blocked");
+  }
+}
+
+async function savedRelease(): Promise<ArrayBuffer | null> {
+  const cache = await caches.open(CACHE);
+  const cached = await cache.match("/release.json");
+  if (!cached) return null;
+  return cached.arrayBuffer();
+}
+
+function sameBytes(left: ArrayBuffer, right: ArrayBuffer): boolean {
+  if (left.byteLength !== right.byteLength) return false;
+  const a = new Uint8Array(left);
+  const b = new Uint8Array(right);
+  for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+async function loadSignedRelease(raw: ArrayBuffer): Promise<Map<string, ArrayBuffer> | null> {
   let release: SignedRelease;
   try {
     release = JSON.parse(new TextDecoder().decode(raw)) as SignedRelease;
