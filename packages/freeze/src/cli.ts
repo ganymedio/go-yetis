@@ -1,17 +1,21 @@
 #!/usr/bin/env tsx
 import { writeFile } from "node:fs/promises";
+
+// pnpm --filter runs this script with its cwd set to packages/freeze.
+// Paths on the command line were typed in the shell's directory.
+if (process.env.INIT_CWD) process.chdir(process.env.INIT_CWD);
 import {
   compareAuthority,
   compareCode,
   compareLocal,
   compareReplacement,
   compareToPin,
-  compareWalrus,
   describeChanges,
-  localHashes,
   type CheckProblem,
 } from "./check.ts";
-import { buildPin, readPin, serializePin, type FreezePin } from "./pin.ts";
+import { localHashes } from "./local.ts";
+import { readPin } from "./pin-file.ts";
+import { buildPin, serializePin, type FreezePin } from "./pin.ts";
 import { isTextPath, scanFiles, withExpectedIds } from "./scan.ts";
 import {
   aggregatorFor,
@@ -19,14 +23,15 @@ import {
   loadName,
   loadSite,
   networkFromArgs,
-  readSiteTarget,
   walrusId,
   type ChainResource,
   type NameLink,
   type SuiNetworkName,
 } from "./site.ts";
 import { writeSignedRelease } from "./release.ts";
+import { readSiteTarget } from "./site-target.ts";
 import { fetchWalrusBytes } from "./walrus.ts";
+import { compareWalrus } from "./walrus-check.ts";
 
 const FLAGS = new Set([
   "--network",
@@ -109,7 +114,10 @@ async function downloaded(
   aggregator: string,
 ): Promise<Map<string, Uint8Array | null>> {
   const entries = await Promise.all(
-    resources.map(async (resource) => [resource.path, await fetchWalrusBytes(aggregator, walrusId(resource))] as const),
+    resources.map(async (resource) => {
+      const id = walrusId(resource);
+      return [resource.path, await fetchWalrusBytes(aggregator, id, fetch, resource.quiltPatchId !== null)] as const;
+    }),
   );
   return new Map(entries);
 }

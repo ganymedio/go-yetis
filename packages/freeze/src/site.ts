@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import { blobIdFromU256, contentHashFromU256, quiltPatchId } from "./quilt.ts";
 
 export type SuiNetworkName = "testnet" | "mainnet";
@@ -104,11 +103,6 @@ export function siteObjectIdFromText(text: string, label: string): string {
   const objectId = record.objectId ?? record.object_id;
   if (typeof objectId === "string" && /^0x[0-9a-fA-F]+$/.test(objectId)) return objectId.toLowerCase();
   throw new Error(`${label} has no site object id. Deploy the site, then run this again.`);
-}
-
-export async function readSiteTarget(target: string): Promise<string> {
-  if (/^0x[0-9a-fA-F]+$/.test(target)) return target.toLowerCase();
-  return siteObjectIdFromText(await readFile(target, "utf8"), target);
 }
 
 export function resourceFromFields(fields: Record<string, unknown>): ChainResource | null {

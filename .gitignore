@@ -1,6 +1,7 @@
 node_modules/
 web/.next/
 web/out/
+packages/freeze-extension/dist/
 web/tsconfig.tsbuildinfo
 contracts/build/
 web/public/zk/proximity.r1cs

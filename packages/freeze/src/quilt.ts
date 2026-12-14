@@ -17,14 +17,14 @@ export function quiltPatchId(blobId: string, internalId: string): string {
   if (!/^[0-9a-fA-F]{10}$/.test(hex)) {
     throw new Error(`Quilt patch header is not 5 bytes: ${internalId}`);
   }
-  const internal = Buffer.from(hex, "hex");
-  const blob = Buffer.from(standardBase64(blobId), "base64");
-  const buffer = Buffer.alloc(37);
-  blob.copy(buffer, 0, 0, Math.min(blob.length, 32));
-  const view = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength);
-  view.setUint8(32, internal[0]);
-  view.setUint16(33, internal.readUInt16LE(1), true);
-  view.setUint16(35, internal.readUInt16LE(3), true);
+  const internal = bytesFromHex(hex);
+  const blob = bytesFromBase64(standardBase64(blobId));
+  const buffer = new Uint8Array(37);
+  buffer.set(blob.subarray(0, Math.min(blob.length, 32)));
+  const view = new DataView(buffer.buffer);
+  view.setUint8(32, internal[0] ?? 0);
+  view.setUint16(33, readUint16LE(internal, 1), true);
+  view.setUint16(35, readUint16LE(internal, 3), true);
   return base64Url(buffer).slice(0, 50);
 }
 
@@ -46,6 +46,27 @@ function standardBase64(value: string): string {
   return normalized + pad;
 }
 
+function readUint16LE(bytes: Uint8Array, offset: number): number {
+  return (bytes[offset] ?? 0) + (bytes[offset + 1] ?? 0) * 256;
+}
+
+function bytesFromHex(hex: string): Uint8Array {
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let index = 0; index < bytes.length; index += 1) {
+    bytes[index] = Number.parseInt(hex.slice(index * 2, index * 2 + 2), 16);
+  }
+  return bytes;
+}
+
+function bytesFromBase64(value: string): Uint8Array {
+  const binary = atob(value);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return bytes;
+}
+
 function base64Url(bytes: Uint8Array): string {
-  return Buffer.from(bytes).toString("base64").replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 }

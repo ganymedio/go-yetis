@@ -1,5 +1,3 @@
-import { sha256 } from "./manifest.ts";
-import { buildManifest } from "./manifest.ts";
 import type { FreezePin } from "./pin.ts";
 import type { CodeReview } from "./scan.ts";
 import { walrusId, type ChainResource, type NameLink } from "./site.ts";
@@ -33,11 +31,6 @@ export function describeChanges(before: ChainResource[], after: ChainResource[])
   return lines;
 }
 
-export async function localHashes(root: string): Promise<Map<string, string>> {
-  const manifest = await buildManifest(root);
-  return new Map(manifest.files.map((file) => [sitePath(file.path), file.sha256]));
-}
-
 export function compareLocal(resources: ChainResource[], files: ReadonlyMap<string, string>): CheckProblem[] {
   const problems: CheckProblem[] = [];
   const seen = new Set<string>();
@@ -56,13 +49,6 @@ export function compareLocal(resources: ChainResource[], files: ReadonlyMap<stri
   }
   problems.sort((left, right) => left.path.localeCompare(right.path));
   return problems;
-}
-
-export function compareWalrus(resource: ChainResource, bytes: Uint8Array | null): CheckProblem | null {
-  const path = sitePath(resource.path);
-  if (bytes == null) return { path, problem: "missing from Walrus" };
-  if (sha256(bytes) !== resource.contentHash) return { path, problem: "Walrus bytes do not match the site object" };
-  return null;
 }
 
 export function compareToPin(resources: ChainResource[], pin: FreezePin): CheckProblem[] {

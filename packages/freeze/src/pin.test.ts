@@ -128,6 +128,16 @@ describe("checking the live site against a pin", () => {
     ]);
   });
 
+  it("stops a url at the end of a template string", () => {
+    const code = scanFiles([
+      {
+        path: "/app.js",
+        bytes: new TextEncoder().encode("fetch(`https://upload-relay.mainnet.walrus.space`);async function go(){}"),
+      },
+    ]);
+    expect(code.hosts).toEqual(["upload-relay.mainnet.walrus.space"]);
+  });
+
   it("refuses to pin a package id the published code does not contain", () => {
     const code = scanFiles([{ path: "/app.js", bytes: new TextEncoder().encode("no address here") }]);
     expect(() => withExpectedIds(code, { packageId: PACKAGE })).toThrow(/does not contain the package id/);

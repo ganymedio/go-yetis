@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { compareLocal, compareWalrus, describeChanges } from "./check.ts";
+import { compareLocal, describeChanges } from "./check.ts";
+import { compareWalrus } from "./walrus-check.ts";
 import { blobIdFromU256, contentHashFromU256, quiltPatchId } from "./quilt.ts";
 import { loadSiteResources, resourceFromFields, siteObjectIdFromText, type ChainResource } from "./site.ts";
 

@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import type { CodeReview } from "./scan.ts";
 import { emptyReview } from "./scan.ts";
 import { walrusId, type ChainResource, type NameLink, type SuiNetworkName } from "./site.ts";
@@ -110,6 +109,3 @@ export function parsePin(text: string, label = "pin"): FreezePin {
   };
 }
 
-export async function readPin(path: string): Promise<FreezePin> {
-  return parsePin(await readFile(path, "utf8"), path);
-}

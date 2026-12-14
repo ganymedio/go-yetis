@@ -1,5 +1,5 @@
 const TEXT_EXTENSION = /\.(html?|js|mjs|cjs|css|json|svg|txt|map|webmanifest)$/i;
-const URL_TEXT = /\b(?:https?|wss?):\/\/[^\s"'<>)\\]+/gi;
+const URL_TEXT = /\b(?:https?|wss?):\/\/[^\s"'<>)\\`]+/gi;
 const ADDRESS_TEXT = /\b0x[0-9a-fA-F]{64}\b/g;
 const LOCATION_TEXT = /geolocation|getCurrentPosition|watchPosition/;
 
@@ -71,7 +71,8 @@ function hostsIn(text: string): string[] {
     const trimmed = match.replace(/[),.;]+$/g, "");
     try {
       const url = new URL(trimmed);
-      if (url.hostname) hosts.push(url.hostname.toLowerCase());
+      const host = url.hostname.toLowerCase();
+      if (/^[a-z0-9.-]+$/.test(host)) hosts.push(host);
     } catch {
       continue;
     }

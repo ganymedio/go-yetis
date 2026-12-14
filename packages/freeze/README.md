@@ -1,5 +1,7 @@
 # `freeze`
 
+`freeze` is a protocol. It defines two records of a Walrus site's files, and the rules for comparing the live site with one of those records. This package is the protocol and its command-line application. A service worker published with a site, and the browser extension in [`packages/freeze-extension`](../freeze-extension/README.md), are other applications. They use the same records and the same rules. The extension keeps its record on the user's machine, so a new publish of the site does not replace the check.
+
 `freeze` tells you when the files on a published website have been replaced.
 
 The owner of a Walrus site can publish a new set of files at any time. The portal, such as `wal.app`, then serves that new set. `freeze` compares the live site with an earlier record of the files. There are two ways to make that record:
@@ -14,13 +16,14 @@ The owner of a Walrus site can publish a new set of files at any time. The porta
   - [The pin file](#the-pin-file)
 - [What Walrus records](#what-walrus-records)
 - [What `freeze` adds](#what-freeze-adds)
-- [How the browser check works](#how-the-browser-check-works)
-  - [Limits of the browser check](#limits-of-the-browser-check)
+- [How the service worker application works](#how-the-service-worker-application-works)
+  - [Limits of the service worker](#limits-of-the-service-worker)
   - [Where Go Yetis implements it](#where-go-yetis-implements-it)
 - [Check a published site with a pin file](#check-a-published-site-with-a-pin-file)
   - [Write a pin](#write-a-pin)
   - [Compare the live site with the pin](#compare-the-live-site-with-the-pin)
   - [Go Yetis example](#go-yetis-example)
+- [Applications](#applications)
 - [Developers: Add `freeze` browser checks to a site](#developers-add-freeze-browser-checks-to-a-site)
   - [1. Create a release key](#1-create-a-release-key)
   - [2. Sign the build](#2-sign-the-build)
@@ -100,7 +103,7 @@ flowchart LR
 
 ## What `freeze` adds
 
-| | Walrus | Browser check | Pin check |
+| | Walrus | Service worker | Pin check |
 | --- | --- | --- | --- |
 | Binds the current path to the current Walrus id and `contentHash` | Yes | No | Reads that binding from Sui |
 | Replaces the browser's stored files only when `release.json` verifies under the public key string in the installed `sw.js` | No | Yes | No |
@@ -108,9 +111,9 @@ flowchart LR
 | Records the site owner, the name owner, hostnames, addresses, and the location-text scan | No | No | Yes |
 | Where it runs | Portal and chain | The visitor's browser | A Node command |
 
-`freeze verify` without a pin downloads each blob from the Walrus aggregator and checks that `sha256(bytes)` equals the site object's `contentHash`. The site object already stores that digest. The comparison detects an aggregator response that does not match the object. A replacement of the object carries the new object's own digest, so this comparison still succeeds after the owner publishes new files. The signature check in the browser, and the pin file, are the records of an earlier deployed set.
+`freeze verify` without a pin downloads each blob from the Walrus aggregator and checks that `sha256(bytes)` equals the site object's `contentHash`. The site object already stores that digest. The comparison detects an aggregator response that does not match the object. A replacement of the object carries the new object's own digest, so this comparison still succeeds after the owner publishes new files. The service worker's signature check, and the pin file, are the records of an earlier deployed set.
 
-## How the browser check works
+## How the service worker application works
 
 At build time, `freeze sign` hashes the built directory and writes `release.json` in that directory. The signature is Ed25519 over the payload above. The signing seed is a 32-byte key stored off the site. The build copies the matching public key into `sw.js` as a string, as described in [The publisher's signature](#the-publishers-signature). Go Yetis keeps that seed separate from the Sui keypair that pays for publish. The worker checks `release.json` against the public key string in the installed `sw.js`. Which Sui address paid for the Walrus publish is outside that check.
 
@@ -149,7 +152,7 @@ sequenceDiagram
   end
 ```
 
-### Limits of the browser check
+### Limits of the service worker
 
 - The first successful verification stores the bytes returned for that request. Cache Storage has no earlier entry for this origin's signed set.
 - Until `/` is in the cache, a failed check does not block the page. The worker's fetch handler falls through to the network. An unsigned build, or a build whose `release.json` does not verify, stays in that state.
@@ -266,9 +269,23 @@ pnpm --filter freeze freeze watch --pin freeze-pin.json
 
 Replace `0xPACKAGE`, `0xREGISTRY`, and `0xTREASURY` with the addresses that must appear in the published text. The current public ids are in `web/.env.production`.
 
+## Applications
+
+The protocol is the pin file, the publisher signature, and the comparison rules in this package. An application is a program that stores one of those records and runs the comparison.
+
+| Application | Where the record is stored | Where it runs |
+| --- | --- | --- |
+| `freeze pin` and `freeze verify` | A pin file on disk | The `freeze` command in this package |
+| Service worker | The publisher's public key, copied into `sw.js` | The visitor's browser, from a script the site published |
+| Browser extension | A pin file or a publisher public key saved in the extension | The visitor's browser, from a program the site did not publish |
+
+The service worker is one of the site's files. The browser installs a new `sw.js` when that file changes. The extension is installed separately. Publishing a new `sw.js` does not change the extension's record.
+
+Install and use the extension from [`packages/freeze-extension/README.md`](../freeze-extension/README.md).
+
 ## Developers: Add `freeze` browser checks to a site
 
-This section is for someone publishing a site and adding the browser check to it. The site is a directory of static files. `freeze` does not deploy that directory. Walrus `site-builder` does. See the Walrus docs for [installing site-builder](https://docs.wal.app/docs/sites/getting-started/installing-the-site-builder) and [publishing](https://docs.wal.app/docs/sites/getting-started/publishing-your-first-site).
+This section is the service worker application. It is for someone publishing a site and adding that check to it. The extension in `packages/freeze-extension` is a separate application and is not published with the site. The site is a directory of static files. `freeze` does not deploy that directory. Walrus `site-builder` does. See the Walrus docs for [installing site-builder](https://docs.wal.app/docs/sites/getting-started/installing-the-site-builder) and [publishing](https://docs.wal.app/docs/sites/getting-started/publishing-your-first-site).
 
 ```mermaid
 flowchart TD
