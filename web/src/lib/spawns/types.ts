@@ -12,6 +12,10 @@ export interface YetiSpawn {
   detailsLoaded: boolean;
   lat: number;
   lon: number;
+  /** Unix hour used to choose this Yeti. The proof and the contract both read it. */
+  hour: number;
+  /** Index passed to mysticNumberFor for this spawn. */
+  index: number;
   placeLabel: string;
   isPublicVerified: boolean;
   /** OpenStreetMap id when this Yeti was placed on a park, playground, or garden. */

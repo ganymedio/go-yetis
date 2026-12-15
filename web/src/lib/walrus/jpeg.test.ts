@@ -15,13 +15,16 @@ describe("jpeg camera metadata", () => {
 });
 
 describe("private proximity circuit", () => {
-  it("hardcodes the 30 meter limit and keeps coordinates out of the public inputs", () => {
+  it("hardcodes the 30 meter limit and publishes the spawn and the photo hash", () => {
     const source = readFileSync(new URL("../../../../circuits/proximity.circom", import.meta.url), "utf8");
     expect(source).toContain("72900 * 1000000");
     expect(source).not.toContain("signal input maxDistSq");
     expect(source).not.toContain("signal input cosLatScaled");
     expect(source).not.toContain("signal input spawnId");
-    expect(source).toContain("component main = YetiProximity()");
+    expect(source).not.toContain("signal input playerSalt");
+    expect(source).toContain(
+      "component main {public [spawnLat, spawnLon, hour, spawnIndex, jpegLo, jpegHi]} = YetiProximity()",
+    );
     const match = source.match(/var COS\[181\] = \[([\s\S]*?)\]/);
     expect(match).not.toBeNull();
     const numbers = match?.[1].match(/\d+/g)?.map(Number) ?? [];

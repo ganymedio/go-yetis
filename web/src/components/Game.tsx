@@ -10,6 +10,7 @@ import { MapCanvas } from "./MapCanvas";
 import { SpawnSheet } from "./SpawnSheet";
 import { usePlayerLocation } from "../hooks/usePlayerLocation";
 import { usePreparedProof } from "../hooks/usePreparedProof";
+import { generateProximityProof } from "../lib/zk/prover";
 import { useSpawns } from "../hooks/useSpawns";
 import { useWakeLock } from "../hooks/useWakeLock";
 import { getDistanceMeters, formatFeet, isRoughAccuracy } from "../lib/geo/distance";
@@ -238,12 +239,16 @@ export function Game() {
       setCatchError("This Yeti's mainnet record has not loaded yet.");
       return;
     }
+    if (!player) {
+      setCatchError("The location reading is not ready yet.");
+      return;
+    }
     setCatchError(null);
     setNote(null);
     try {
-      const payload = await proof.ensureProof();
       setCatchState("photo");
       const uploaded = await uploadCleanSnapshot(photo, { address: session.address, submit: session.submit });
+      const payload = await generateProximityProof(player, selected, uploaded.digest);
       setPhotoBlobId(uploaded.blobId);
       setCatchState("minting");
       const payment = await storagePayment();

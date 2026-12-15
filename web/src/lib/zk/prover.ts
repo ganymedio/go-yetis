@@ -19,17 +19,16 @@ export function preloadProver(): void {
   void fetch(ZK_ZKEY_URL);
 }
 
-function randomSalt(): bigint {
-  const bytes = new Uint8Array(16);
-  crypto.getRandomValues(bytes);
-  let salt = 0n;
-  for (const byte of bytes) salt = (salt << 8n) + BigInt(byte);
-  return salt;
+function limb(bytes: Uint8Array, start: number): string {
+  let value = 0n;
+  for (let i = 0; i < 16; i += 1) value += BigInt(bytes[start + i]) << BigInt(8 * i);
+  return value.toString();
 }
 
 export async function generateProximityProof(
   player: Coordinates,
   spawn: YetiSpawn,
+  jpegDigest: Uint8Array,
 ): Promise<SuiProofPayload> {
   let wasm: Response;
   try {
@@ -41,12 +40,18 @@ export async function generateProximityProof(
     throw new Error("The proving files are not in this build yet. Run pnpm setup:zk.");
   }
 
+  if (jpegDigest.length !== 32) throw new Error("The photo digest is the wrong size");
+  const spawnLat = scaleLatitude(spawn.lat).toString();
+  const spawnLon = scaleLongitude(spawn.lon).toString();
   const input = {
     playerLat: scaleLatitude(player.lat).toString(),
     playerLon: scaleLongitude(player.lon).toString(),
-    playerSalt: randomSalt().toString(),
-    spawnLat: scaleLatitude(spawn.lat).toString(),
-    spawnLon: scaleLongitude(spawn.lon).toString(),
+    spawnLat,
+    spawnLon,
+    hour: String(spawn.hour),
+    spawnIndex: String(spawn.index),
+    jpegLo: limb(jpegDigest, 0),
+    jpegHi: limb(jpegDigest, 16),
   };
 
   let proof: SnarkProof;
@@ -63,13 +68,13 @@ export async function generateProximityProof(
     throw error;
   }
 
-  if (publicSignals.length !== 1) {
-    throw new Error(`Expected 1 public signal, got ${publicSignals.length}`);
+  if (publicSignals.length !== 7 || publicSignals[1] !== spawnLat || publicSignals[2] !== spawnLon) {
+    throw new Error("The proof did not publish the spawn it was built for");
   }
 
   const proofPointsBytes = serializeProof(proof);
   const publicInputsBytes = serializePublicInputs(publicSignals);
-  if (proofPointsBytes.length !== 128 || publicInputsBytes.length !== 32) {
+  if (proofPointsBytes.length !== 128 || publicInputsBytes.length !== 224) {
     throw new Error("Serialized proof is the wrong size for sui::groth16");
   }
 

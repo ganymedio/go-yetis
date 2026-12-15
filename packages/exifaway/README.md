@@ -9,7 +9,7 @@ The photo object on Sui stores `sui::hash::blake2b256` of the JPEG. Walrus store
 - `assert_clean_committed` hashes the whole file with `sui::hash::blake2b256` and scans the markers, when the file fits in a dry-run.
 - `assert_no_app1` scans the header when the file is larger than a dry-run can carry. The hash of the whole file is still checked against the object.
 
-A dry-run is `sui_devInspectTransactionBlock`. Sui executes the published code and discards the result. The proximity proof is a different check. It hides the player's location. It does not look at the picture. The picture is public, so hiding it inside that proof would not make the EXIF check stronger.
+A dry-run is `sui_devInspectTransactionBlock`. Sui executes the published code and discards the result. The proximity proof is a different check. It hides the player's location and publishes the photo hash so the mint is tied to that JPEG. The EXIF scan still reads the JPEG bytes. The picture is public, so putting the hash in the proof does not hide the photo.
 
 ```bash
 pnpm --filter exifaway exifaway file ./photo.jpg

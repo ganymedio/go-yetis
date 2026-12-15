@@ -175,6 +175,8 @@ describe("ensureNearbyYeti", () => {
     detailsLoaded: false,
     lat: 42.42,
     lon: -72.55,
+    hour: 10,
+    index: 0,
     placeLabel: "Far path",
     isPublicVerified: true,
   };

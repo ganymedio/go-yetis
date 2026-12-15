@@ -4,34 +4,36 @@ module go_yetis::public_inputs_tests;
 use go_yetis::go_yetis;
 use std::string;
 
-fun nullifier_only(): vector<u8> {
+fun zeros(n: u64): vector<u8> {
     let mut out = vector[];
     let mut i = 0;
-    while (i < 32) {
-        out.push_back((i as u8));
+    while (i < n) {
+        out.push_back(0);
         i = i + 1;
     };
     out
 }
 
 #[test]
-fun accepts_a_nullifier_and_nothing_else() {
-    let bytes = nullifier_only();
-    let nullifier = go_yetis::parse_public_inputs(&bytes);
-    assert!(nullifier.length() == 32);
-    assert!(nullifier[0] == 0);
-    assert!(nullifier[31] == 31);
+fun reads_the_spawn_claim() {
+    let mut bytes = zeros(224);
+    *vector::borrow_mut(&mut bytes, 32) = 1;
+    let claim = go_yetis::parse_public_inputs(&bytes);
+    assert!(go_yetis::claim_nullifier(&claim).length() == 32);
+    assert!(go_yetis::claim_spawn_lat(&claim) == 1);
+    assert!(go_yetis::claim_jpeg_lo(&claim).length() == 16);
 }
 
 #[test, expected_failure(abort_code = 2)]
-fun rejects_a_proof_that_still_carries_coordinates() {
-    let mut bytes = nullifier_only();
-    let mut i = 0;
-    while (i < 32) {
-        bytes.push_back(0);
-        i = i + 1;
-    };
-    go_yetis::parse_public_inputs(&bytes);
+fun rejects_a_proof_with_the_wrong_public_length() {
+    go_yetis::parse_public_inputs(&zeros(32));
+}
+
+#[test]
+fun mystic_number_matches_the_client_formula() {
+    // lat 40.7812, lon -73.9665, hour 10, index 0.
+    let number = go_yetis::mystic_for_spawn(130781200, 106033500, 10, 0);
+    assert!(number == 781);
 }
 
 #[test, expected_failure(abort_code = 2)]

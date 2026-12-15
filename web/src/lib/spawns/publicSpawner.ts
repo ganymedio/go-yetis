@@ -166,6 +166,8 @@ function placeMystic(
     detailsLoaded: false,
     lat,
     lon,
+    hour,
+    index,
     placeLabel,
     isPublicVerified,
   };

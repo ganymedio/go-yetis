@@ -33,97 +33,13 @@ Just like *Pokémon GO*, **Go Yetis requires active GPS/location permission whil
 
 ## Part 2: Zero-Knowledge Location Proof Architecture
 
-### 1. Mathematical Formulation (Dynamic Latitude Scaling)
+The circuit that ships is [`circuits/proximity.circom`](circuits/proximity.circom). The code listings from Part 3 onward are the original draft.
 
-Earlier naive fixed-latitude circuits introduce distance distortion at high latitudes (e.g., Oslo vs. Miami) because longitudinal distance shrinks by $\cos(\text{latitude})$. To make *Go Yetis* work accurately anywhere on Earth, we pass the integer-scaled cosine of the spawn's latitude (`cosLatScaled`) as a public input alongside the coordinates.
+The proof shows that a private player position is within about 30 meters of a public spawn. Longitude is scaled by a cosine band taken from that spawn's latitude, using the same table as `web/src/lib/zk/cosTable.ts`. The 30 meter limit is hardcoded as `270^2 = 72900`. Coordinates are microdegrees shifted positive: `round((lat + 90) * 1e6)` and `round((lon + 180) * 1e6)`.
 
-#### Fixed-Point Integer Conversion
-1. Scale decimal degrees by $10^6$ (~0.111m resolution per unit) and shift so all coordinates are positive integers:
-   $$\text{lat}_{\text{int}} = \lfloor (\text{lat} + 90) \times 10^6 \rfloor, \quad \text{lon}_{\text{int}} = \lfloor (\text{lon} + 180) \times 10^6 \rfloor$$
-2. Compute the spawn's cosine factor scaled by $1000$:
-   $$\text{cosLatScaled} = \lfloor \cos\left(\frac{\text{spawnLat}_{\text{deg}} \cdot \pi}{180}\right) \times 1000 \rfloor$$
-3. Inside the circuit, compute scaled planar deltas:
-   $$\Delta x = (\text{playerLon} - \text{spawnLon}) \times \text{cosLatScaled}, \quad \Delta y = (\text{playerLat} - \text{spawnLat}) \times 1000$$
-4. Enforce the **30-meter catch radius** ($R_{\max} = 270\text{ units} \implies R_{\max}^2 = 72,900$):
-   $$\Delta x^2 + \Delta y^2 \le \text{maxDistSq} \times 1,000,000$$
+Private inputs are `playerLat` and `playerLon`. Public signals, in snarkjs order, are the nullifier, `spawnLat`, `spawnLon`, `hour`, `spawnIndex`, and the JPEG digest split into `jpegLo` and `jpegHi`. The nullifier is `Poseidon(spawnLat, spawnLon, hour, spawnIndex)`. The contract recomputes the Mystic Yeti number from those coordinates, the hour, and the index, requires the hour to be the current hour or the previous one, and requires the JPEG bytes to hash to the published digest. One spawn can be minted once in that hour.
 
-#### Public vs. Private Signals
-* **Private Inputs (Stay 100% on the user's phone):**
-  * `playerLat`: Player's scaled GPS latitude.
-  * `playerLon`: Player's scaled GPS longitude.
-  * `playerSalt`: Cryptographically random 128-bit secret salt (`crypto.getRandomValues`).
-* **Public Inputs & Outputs (Sent to Sui Move smart contract):**
-  * `nullifierHash` (Public Output): `Poseidon(playerLat, playerLon, spawnId, playerSalt)` — prevents replay attacks while hiding coordinates behind a 128-bit preimage salt.
-  * `spawnLat`, `spawnLon`: Public coordinates of the verified public-space Yeti spawn.
-  * `spawnId`: Deterministic hourly spawn ID.
-  * `cosLatScaled`: Cosine scaling factor for the spawn's latitude.
-  * `maxDistSq`: Maximum allowed squared distance (`72900` for ~30m).
-
----
-
-### 2. Complete Circom ZK Circuit (`circuits/proximity.circom`)
-
-```circom
-pragma circom 2.1.6;
-
-include "circomlib/circuits/comparators.circom";
-include "circomlib/circuits/poseidon.circom";
-
-template YetiProximity() {
-    // Private inputs (never transmitted off-device)
-    signal input playerLat;
-    signal input playerLon;
-    signal input playerSalt;
-
-    // Public inputs (verified on-chain by Sui Move)
-    signal input spawnLat;
-    signal input spawnLon;
-    signal input spawnId;
-    signal input cosLatScaled;
-    signal input maxDistSq;
-
-    // Public output (first element of publicSignals array in snarkjs)
-    signal output nullifierHash;
-
-    // 1. Range-check private coordinates to prevent field wrap-around attacks
-    // lat in [0, 180_000_000] (< 2^28), lon in [0, 360_000_000] (< 2^29)
-    component latRange = Num2Bits(28);
-    latRange.in <== playerLat;
-
-    component lonRange = Num2Bits(29);
-    lonRange.in <== playerLon;
-
-    // 2. Compute coordinate deltas
-    signal dLat <== playerLat - spawnLat;
-    signal dLon <== playerLon - spawnLon;
-
-    // 3. Apply dynamic cosine latitude scaling factor (integer * 1000)
-    signal dx <== dLon * cosLatScaled;
-    signal dy <== dLat * 1000;
-
-    // 4. Squared Euclidean distance
-    signal dxSq <== dx * dx;
-    signal dySq <== dy * dy;
-    signal distSq <== dxSq + dySq;
-
-    // 5. Enforce distSq <= maxDistSq * 1,000,000
-    component lte = LessEqThan(64);
-    lte.in[0] <== distSq;
-    lte.in[1] <== maxDistSq * 1000000;
-    lte.out === 1;
-
-    // 6. Compute anti-replay nullifier using Poseidon hash
-    component hasher = Poseidon(4);
-    hasher.inputs[0] <== playerLat;
-    hasher.inputs[1] <== playerLon;
-    hasher.inputs[2] <== spawnId;
-    hasher.inputs[3] <== playerSalt;
-
-    nullifierHash <== hasher.out;
-}
-
-component main {public [spawnLat, spawnLon, spawnId, cosLatScaled, maxDistSq]} = YetiProximity();
-```
+The player's coordinates stay off the transaction. The spawn is already drawn on the map, so anyone who can see it can supply those public coordinates. The proof does not show that the player walked there.
 
 ---
 

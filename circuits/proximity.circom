@@ -4,8 +4,10 @@ include "circomlib/circuits/bitify.circom";
 include "circomlib/circuits/comparators.circom";
 include "circomlib/circuits/poseidon.circom";
 
-// Proves the player is within ~30m of a spawn. The player's coordinates and
-// the spawn's coordinates are private. The only public output is the nullifier.
+// Proves the player is within ~30m of a public spawn. The player's coordinates
+// stay private. The spawn, the hour, the spawn index, and the photo hash are
+// public, and the nullifier is Poseidon of that public spawn so one spawn
+// can be minted once per hour.
 //
 // Coordinates are microdegrees shifted into the positive range:
 //   lat_int = round((lat + 90) * 1e6)     // 0 .. 180_000_000
@@ -13,14 +15,17 @@ include "circomlib/circuits/poseidon.circom";
 // One unit is ~0.111m. Longitude is scaled by cos(spawn latitude band),
 // itself scaled by 1000. The squared threshold is hardcoded at 270^2 = 72900:
 //   (dLon * cosLatScaled)^2 + (dLat * 1000)^2 <= 72900 * 1_000_000
-// The cosine band is derived from the private spawn latitude, using the same
+// The cosine band is derived from the spawn latitude, using the same
 // table as web/src/lib/zk/cosTable.ts and contracts/sources/go_yetis.move.
 template YetiProximity() {
     signal input playerLat;
     signal input playerLon;
-    signal input playerSalt;
     signal input spawnLat;
     signal input spawnLon;
+    signal input hour;
+    signal input spawnIndex;
+    signal input jpegLo;
+    signal input jpegHi;
 
     signal output nullifierHash;
 
@@ -93,11 +98,21 @@ template YetiProximity() {
     inRange.in[1] <== 72900 * 1000000;
     inRange.out === 1;
 
-    component hasher = Poseidon(3);
-    hasher.inputs[0] <== playerLat;
-    hasher.inputs[1] <== playerLon;
-    hasher.inputs[2] <== playerSalt;
+    component hourBits = Num2Bits(40);
+    hourBits.in <== hour;
+    component indexBits = Num2Bits(8);
+    indexBits.in <== spawnIndex;
+    component jpegLoBits = Num2Bits(128);
+    jpegLoBits.in <== jpegLo;
+    component jpegHiBits = Num2Bits(128);
+    jpegHiBits.in <== jpegHi;
+
+    component hasher = Poseidon(4);
+    hasher.inputs[0] <== spawnLat;
+    hasher.inputs[1] <== spawnLon;
+    hasher.inputs[2] <== hour;
+    hasher.inputs[3] <== spawnIndex;
     nullifierHash <== hasher.out;
 }
 
-component main = YetiProximity();
+component main {public [spawnLat, spawnLon, hour, spawnIndex, jpegLo, jpegHi]} = YetiProximity();

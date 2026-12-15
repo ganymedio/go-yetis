@@ -255,7 +255,7 @@ The page has a Testnet / Mainnet switch. Testnet uploads go to the public Walrus
 
 On mainnet, `NEXT_PUBLIC_STORAGE_FEE_MIST` is the SUI value of that storage. The mint sends that value to `NEXT_PUBLIC_TREASURY_ADDRESS` in SUI, USDC, USDT, or another coin in the wallet that the market prices at least that high. The player's wallet also pays the mint gas. The transaction reserves 0.05 SUI for gas. Testnet does not charge the storage fee.
 
-The photo is the thing you receive. The Mystic Yeti in it stays with its owner. The page redraws the picture before the upload and refuses to send it if camera metadata is still present. The transaction does not include the player's coordinates or the coordinates of the spot. It does include the JPEG bytes, so Sui can check the hash and reject a file that still has camera metadata. The stored file is the Walrus blob. Sui keeps the blob id.
+The photo is the thing you receive. The Mystic Yeti in it stays with its owner. The page redraws the picture before the upload and refuses to send it if camera metadata is still present. The proof keeps the player's coordinates private. It publishes the spot, the hour, the spawn index, and the photo hash. Sui recomputes the Yeti number from that spot and checks it against the JPEG. The transaction also includes the JPEG bytes, so Sui can reject a file that still has camera metadata. The stored file is the Walrus blob. Sui keeps the blob id. The spot is already on the map, so the proof does not show that the player walked there.
 
 If the button says the proving files are not in this build, the proof-file step above did not finish. Run `pnpm setup:zk` again, then restart `pnpm dev`.
 
@@ -267,7 +267,7 @@ Open the site on a phone and allow precise location. Mystic Yetis are at public 
 
 Point the camera at the Yeti's spot and its artwork appears there. Turn away and it leaves the picture. Share the photo if you want. The caption tags `#MysticYetis`.
 
-Minting publishes that picture after you have seen it. The phone checks that you are close enough. Walrus stores the JPEG. Sui stores a `YetiPhoto` object with the Walrus id, the JPEG hash, and which Mystic Yeti was in the picture. The transaction does not carry your coordinates or the coordinates of the spot. You do not receive a new Yeti, and the original stays with its owner.
+Minting publishes that picture after you have seen it. The phone builds a proof that you are close enough. That proof keeps your coordinates private and publishes the spot, the hour, and the photo hash. Sui checks those against the Yeti and the JPEG, and the same spot can be minted once in that hour. The spot is on the map, so the proof does not show that you walked there. Walrus stores the JPEG. Sui stores a `YetiPhoto` object with the Walrus id, the JPEG hash, and which Mystic Yeti was in the picture. You do not receive a new Yeti, and the original stays with its owner.
 
 **View the photo** and each row in **Photos** load the JPEG from the Walrus aggregator. On a testnet build that is `https://aggregator.walrus-testnet.walrus.space/v1/blobs/<blob-id>`. A mainnet build uses the mainnet aggregator. Anyone with the blob id can fetch the same file from Walrus. The picture can still show the street and the people in it.
 

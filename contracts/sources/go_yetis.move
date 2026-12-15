@@ -5,10 +5,14 @@
 /// owner. This object stores the Walrus blob id of the photo and which Mystic
 /// Yeti was in it.
 ///
-/// The browser proves proximity with a BN254 Groth16 proof. Sui verifies it
-/// through `sui::groth16`. The only public input is the nullifier. The player's
-/// coordinates and the spawn's coordinates stay in the private inputs. The
-/// 30 meter limit and the longitude scale are hardcoded in the circuit.
+/// The browser proves it is within 30 meters of a public spawn. Sui verifies
+/// that BN254 Groth16 proof through `sui::groth16`. The player's coordinates
+/// stay private. The proof publishes the spawn coordinates, the unix hour, the
+/// spawn index, and the JPEG digest. This module recomputes the Mystic Yeti
+/// number from those coordinates and requires the hour to be the current hour
+/// or the previous one. The nullifier is that spawn and hour, so the spawn can
+/// be minted once in that hour. The 30 meter limit and the longitude scale are
+/// hardcoded in the circuit.
 module go_yetis::go_yetis;
 
 use std::string::{Self, String};
@@ -21,7 +25,10 @@ use sui::table::{Self, Table};
 use sui::transfer;
 use sui::tx_context::TxContext;
 
-const PUBLIC_INPUT_BYTES: u64 = 32;
+const PUBLIC_INPUT_BYTES: u64 = 224;
+const SPAWN_LAT_MAX: u64 = 180999999;
+const SPAWN_LON_MAX: u64 = 360000000;
+const SPAWN_INDEX_MAX: u64 = 255;
 const DIGEST_BYTES: u64 = 32;
 const MAX_NAME_BYTES: u64 = 48;
 const MAX_CHARACTER_BYTES: u64 = 64;
@@ -37,6 +44,8 @@ const EInvalidWalrusBlob: u64 = 8;
 const EInvalidMysticNumber: u64 = 10;
 const EInvalidJpegDigest: u64 = 11;
 const EExifPresent: u64 = 12;
+const EStaleSpawn: u64 = 13;
+const ESpawnMismatch: u64 = 14;
 
 public struct AdminCap has key {
     id: UID,
@@ -119,9 +128,10 @@ public entry fun mint_photo(
     assert!(mystic_number >= 1 && mystic_number <= MYSTIC_SUPPLY, EInvalidMysticNumber);
     assert!(mystic_object != @0x0, EInvalidMysticNumber);
     assert_clean_committed(jpeg_bytes, &jpeg_digest);
-    let nullifier = parse_public_inputs(&public_inputs_bytes);
+    let claim = parse_public_inputs(&public_inputs_bytes);
+    assert_claim_matches(&claim, mystic_number, &jpeg_digest, ctx.epoch_timestamp_ms());
 
-    assert!(!table::contains(&registry.used_nullifiers, nullifier), EProofAlreadyUsed);
+    assert!(!table::contains(&registry.used_nullifiers, claim.nullifier), EProofAlreadyUsed);
 
     let proof_points = groth16::proof_points_from_bytes(proof_points_bytes);
     let public_inputs = groth16::public_proof_inputs_from_bytes(public_inputs_bytes);
@@ -133,7 +143,7 @@ public entry fun mint_photo(
     );
     assert!(valid, EInvalidZKProof);
 
-    table::add(&mut registry.used_nullifiers, nullifier, true);
+    table::add(&mut registry.used_nullifiers, claim.nullifier, true);
     registry.catch_count = registry.catch_count + 1;
 
     let photo = YetiPhoto {
@@ -224,10 +234,84 @@ public fun assert_no_app1(bytes: vector<u8>) {
     assert!(!jpeg_has_app1(&bytes), EExifPresent);
 }
 
-/// The only public input snarkjs emits is the nullifier.
-public(package) fun parse_public_inputs(bytes: &vector<u8>): vector<u8> {
+public struct ProofClaim has drop {
+    nullifier: vector<u8>,
+    spawn_lat: u64,
+    spawn_lon: u64,
+    hour: u64,
+    index: u64,
+    jpeg_lo: vector<u8>,
+    jpeg_hi: vector<u8>,
+}
+
+public(package) fun claim_nullifier(claim: &ProofClaim): vector<u8> { claim.nullifier }
+public(package) fun claim_spawn_lat(claim: &ProofClaim): u64 { claim.spawn_lat }
+public(package) fun claim_jpeg_lo(claim: &ProofClaim): vector<u8> { claim.jpeg_lo }
+
+/// Public signals, in snarkjs order: nullifier, spawn latitude, spawn longitude,
+/// unix hour, spawn index, then the JPEG digest split into two 16-byte limbs.
+public(package) fun parse_public_inputs(bytes: &vector<u8>): ProofClaim {
     assert!(bytes.length() == PUBLIC_INPUT_BYTES, EInvalidPublicInputsLength);
-    copy_bytes(bytes, 0, 32)
+    ProofClaim {
+        nullifier: copy_bytes(bytes, 0, 32),
+        spawn_lat: field_u64(bytes, 32),
+        spawn_lon: field_u64(bytes, 64),
+        hour: field_u64(bytes, 96),
+        index: field_u64(bytes, 128),
+        jpeg_lo: field_limb(bytes, 160),
+        jpeg_hi: field_limb(bytes, 192),
+    }
+}
+
+/// The Yeti number the spawn coordinates, hour, and index select.
+public(package) fun mystic_for_spawn(spawn_lat: u64, spawn_lon: u64, hour: u64, index: u64): u64 {
+    let mixed =
+        abs_micro(spawn_lat, 90000000) * 131
+        + abs_micro(spawn_lon, 180000000) * 17
+        + (hour % 1000000) * 1009
+        + index * 97;
+    (mixed % MYSTIC_SUPPLY) + 1
+}
+
+fun assert_claim_matches(claim: &ProofClaim, mystic_number: u64, jpeg_digest: &vector<u8>, now_ms: u64) {
+    assert!(claim.spawn_lat <= SPAWN_LAT_MAX, ESpawnMismatch);
+    assert!(claim.spawn_lon <= SPAWN_LON_MAX, ESpawnMismatch);
+    assert!(claim.index <= SPAWN_INDEX_MAX, ESpawnMismatch);
+    let now_hour = now_ms / 3600000;
+    assert!(claim.hour == now_hour || claim.hour + 1 == now_hour, EStaleSpawn);
+    assert!(mystic_number == mystic_for_spawn(claim.spawn_lat, claim.spawn_lon, claim.hour, claim.index), EInvalidMysticNumber);
+    let mut digest = claim.jpeg_lo;
+    digest.append(claim.jpeg_hi);
+    assert!(digest == *jpeg_digest, EInvalidJpegDigest);
+}
+
+fun abs_micro(scaled: u64, origin: u64): u64 {
+    let micro = if (scaled >= origin) { scaled - origin } else { origin - scaled };
+    micro % 1000000
+}
+
+fun field_u64(bytes: &vector<u8>, start: u64): u64 {
+    let mut i = 8;
+    while (i < 32) {
+        assert!(bytes[start + i] == 0, ESpawnMismatch);
+        i = i + 1;
+    };
+    let mut value = 0;
+    let mut shift = 0;
+    while (shift < 8) {
+        value = value + ((bytes[start + shift] as u64) << ((shift * 8) as u8));
+        shift = shift + 1;
+    };
+    value
+}
+
+fun field_limb(bytes: &vector<u8>, start: u64): vector<u8> {
+    let mut i = 16;
+    while (i < 32) {
+        assert!(bytes[start + i] == 0, EInvalidJpegDigest);
+        i = i + 1;
+    };
+    copy_bytes(bytes, start, 16)
 }
 
 fun copy_bytes(bytes: &vector<u8>, start: u64, len: u64): vector<u8> {
