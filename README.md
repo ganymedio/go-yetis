@@ -191,15 +191,19 @@ If publish or the register call fails because the gas budget is too high for the
 cp web/.env.example web/.env.local
 ```
 
-Open `web/.env.local` and set the network and the two ids from step 8. The photo is stored on the Walrus network that matches the network selected on the page.
+Open `web/.env.local` and set the ids from step 8. The page switch reads a package and registry for testnet and another pair for mainnet. The photo is stored on the Walrus network that matches the network selected on the page.
 
 ```
 NEXT_PUBLIC_SUI_NETWORK=testnet
-NEXT_PUBLIC_PACKAGE_ID=0xYOUR_PACKAGE_ID
-NEXT_PUBLIC_REGISTRY_ID=0xYOUR_REGISTRY_ID
+NEXT_PUBLIC_PACKAGE_ID=0xYOUR_TESTNET_PACKAGE_ID
+NEXT_PUBLIC_REGISTRY_ID=0xYOUR_TESTNET_REGISTRY_ID
+NEXT_PUBLIC_TESTNET_PACKAGE_ID=0xYOUR_TESTNET_PACKAGE_ID
+NEXT_PUBLIC_TESTNET_REGISTRY_ID=0xYOUR_TESTNET_REGISTRY_ID
+NEXT_PUBLIC_MAINNET_PACKAGE_ID=0xYOUR_MAINNET_PACKAGE_ID
+NEXT_PUBLIC_MAINNET_REGISTRY_ID=0xYOUR_MAINNET_REGISTRY_ID
 ```
 
-`pnpm dev` builds the testnet site. `pnpm dev:mainnet` builds the mainnet site. Each site needs the package and registry published on that network. A testnet package id will not mint on the mainnet site.
+`NEXT_PUBLIC_SUI_NETWORK` is the network selected the first time the page loads. After that, the switch remembers the player's choice. Each side of the switch uses its own package and registry. A testnet id will not mint while mainnet is selected. The published ids for this game are in `web/.env.production`.
 
 The page in the browser does not call the public Sui JSON-RPC URL. That endpoint no longer answers browser requests. The page talks to the fullnode over gRPC. Photo bytes are not stored on the site. The page downloads each photo from the Walrus aggregator for this network and shows it as a JPEG.
 
@@ -213,7 +217,7 @@ The Yetis on the map are the existing Mystic Yetis collection on Sui mainnet, on
 pnpm dev
 ```
 
-That is the testnet site. For a mainnet site, publish the contract on mainnet, put those ids in `web/.env.local`, and run `pnpm dev:mainnet`.
+`pnpm dev` opens on testnet. `pnpm dev:mainnet` opens on mainnet. The switch on the page can change that, and each side uses its own package and registry from `web/.env.local`.
 
 Open <http://localhost:3000>.
 
